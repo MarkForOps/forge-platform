@@ -1,7 +1,14 @@
 import { PrismaClient, Plan } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
+import dotenv from "dotenv";
+import path from "node:path";
 
-const prisma = new PrismaClient();
+// Load .env from repo root
+dotenv.config({ path: path.resolve(__dirname, "..", "..", "..", ".env") });
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+const prisma = new PrismaClient({ adapter });
 
 async function seed() {
   console.log("Seeding database...");

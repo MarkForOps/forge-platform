@@ -1,0 +1,51 @@
+{
+  "agent": "backend-api-agent",
+  "status": "complete",
+  "timestamp": "2026-04-04T23:30:00.000Z",
+  "endpoints": 14,
+  "filesWritten": [
+    "src/index.ts",
+    "src/lib/prisma.ts",
+    "src/lib/redis.ts",
+    "src/lib/queue.ts",
+    "src/middleware/auth.middleware.ts",
+    "src/middleware/errorHandler.ts",
+    "src/middleware/rateLimit.ts",
+    "src/services/auth.service.ts",
+    "src/services/project.service.ts",
+    "src/services/pipeline.service.ts",
+    "src/services/billing.service.ts",
+    "src/routes/auth.routes.ts",
+    "src/routes/projects.routes.ts",
+    "src/routes/pipeline.routes.ts",
+    "src/routes/billing.routes.ts",
+    "src/routes/webhooks.routes.ts",
+    "src/workers/pipeline.worker.ts",
+    "tsconfig.json",
+    "package.json"
+  ],
+  "routes": {
+    "POST /auth/signup": "Create account",
+    "POST /auth/signin": "Authenticate",
+    "POST /auth/signout": "Clear token",
+    "GET /auth/me": "Current user profile",
+    "GET /projects": "List user projects",
+    "POST /projects": "Create project from description",
+    "GET /projects/:id": "Get single project",
+    "DELETE /projects/:id": "Archive project",
+    "POST /projects/:id/pipeline/start": "Start game creation pipeline",
+    "GET /projects/:id/pipeline/status": "SSE stream — real-time pipeline progress",
+    "POST /projects/:id/publish": "Submit to app stores",
+    "POST /billing/checkout": "Stripe checkout session",
+    "POST /billing/portal": "Stripe customer portal",
+    "POST /webhooks/stripe": "Stripe webhook handler"
+  },
+  "notes": [
+    "PrismaPg adapter used (Prisma v7) — connects to Neon PostgreSQL",
+    "BullMQ queues: pipeline + publish",
+    "JWT auth via httpOnly cookie or Authorization header",
+    "SSE endpoint for real-time pipeline progress streaming",
+    "Pipeline worker calls Claude Sonnet per agent stage"
+  ],
+  "nextStep": "Start the server: npm run dev. Connect frontend from 08-platform-ui.md."
+}

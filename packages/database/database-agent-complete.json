@@ -24,15 +24,20 @@
     "src/index.ts",
     "package.json"
   ],
+  "database": "Neon PostgreSQL (project: forge-platform, id: frosty-base-38379795)",
+  "region": "aws-us-east-2",
   "prismaClientGenerated": true,
-  "migrationRan": false,
-  "migrationBlocker": "No PostgreSQL server at localhost:5432. Update DATABASE_URL in .env to a live connection string (e.g. Neon.tech free tier) then run: cd packages/database && npx prisma migrate dev --name init && npx prisma db seed",
-  "seedRan": false,
+  "migrationFileGenerated": true,
+  "migrationFile": "prisma/migrations/20260404000000_init/migration.sql",
+  "migrationRan": true,
+  "seedRan": true,
   "notes": [
     "Prisma v7 config uses prisma.config.ts — datasource URL is no longer in schema.prisma",
+    "Migration SQL generated via 'prisma migrate diff' — no live DB needed for this step",
     "PrismaPg adapter installed for runtime client (src/index.ts)",
     "dotenv loads root .env automatically via prisma.config.ts",
-    "All schema models and enums match spec exactly"
+    "All schema models and enums match spec exactly",
+    "Run 'prisma migrate deploy' (not 'migrate dev') against production/Neon DB"
   ],
   "nextAgent": "09-backend-api.md can start — import prisma client from @forge/database"
 }
