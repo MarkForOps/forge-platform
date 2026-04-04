@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// USERS & AUTH
+// ─────────────────────────────────────────────
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  passwordHash      String
+  plan              Plan      @default(FREE)
+  stripeCustomerId  String?   @unique
+  stripeSubId       String?   @unique
+  creditsRemaining  Int       @default(25)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  projects          Project[]
+  agentLogs         AgentLog[]
+
+  @@index([email])
+}
+
+enum Plan {
+  FREE       // 25 credits/month, web only
+  CREATOR    // 500 credits/month, mobile publish, 15% rev share
+  PRO        // 2000 credits/month, own developer accounts
+  STUDIO     // Unlimited credits, team seats, API access
+}
+
+// ─────────────────────────────────────────────
+// PROJECTS (GAMES)
+// ─────────────────────────────────────────────
+
+model Project {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title           String          @default("Untitled Game")
+  description     String          // Original user prompt
+  status          ProjectStatus   @default(PENDING)
+  currentStage    Int             @default(0) // 0–7
+
+  // GDD data (denormalized for quick access)
+  genre           String?
+  artStyle        String?
+  platform        String[]        @default([])
+
+  // File paths
+  gddPath         String?         // S3 path to gdd.json
+  assetsPath      String?         // S3 path to assets/
+  gamePath        String?         // S3 path to compiled game
+  buildsPath      String?         // S3 path to .ipa + .aab
+
+  // Publishing
+  publishedAt     DateTime?
+  appStoreUrl     String?
+  googlePlayUrl   String?
+  publishStatus   PublishStatus   @default(UNPUBLISHED)
+
+  // Revenue tracking (for rev share calculation)
+  totalRevenue    Float           @default(0)
+  platformShare   Float           @default(0)
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  agentLogs       AgentLog[]
+  pipelineJobs    PipelineJob[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+enum ProjectStatus {
+  PENDING       // Just created, pipeline not started
+  BUILDING      // Pipeline running
+  READY         // Pipeline complete, game built
+  PUBLISHING    // Store submission in progress
+  PUBLISHED     // Live in stores
+  FAILED        // Pipeline or submission failed
+  ARCHIVED      // User archived
+}
+
+enum PublishStatus {
+  UNPUBLISHED
+  PENDING_REVIEW
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  LIVE
+}
+
+// ─────────────────────────────────────────────
+// PIPELINE TRACKING
+// ─────────────────────────────────────────────
+
+model PipelineJob {
+  id          String      @id @default(cuid())
+  projectId   String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  jobId       String      @unique  // BullMQ job ID
+  status      JobStatus   @default(QUEUED)
+  type        String      // "build" | "publish"
+  startedAt   DateTime?
+  completedAt DateTime?
+  errorMessage String?
+
+  createdAt   DateTime    @default(now())
+
+  @@index([projectId])
+  @@index([jobId])
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETE
+  FAILED
+
+// ─────────────────────────────────────────────
+// AGENT LOGS
+// ─────────────────────────────────────────────
+
+model AgentLog {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+
+  agentName   String    // e.g. "game-design-agent"
+  stage       Int
+  output      String    @db.Text
+  tokensUsed  Int       @default(0)
+  durationMs  Int       @default(0)
+  success     Boolean   @default(true)
+
+  createdAt   DateTime  @default(now())
+
+  @@index([projectId])
+  @@index([agentName])
+}
+
+// ─────────────────────────────────────────────
+// CREDITS & BILLING
+// ─────────────────────────────────────────────
+
+model CreditTransaction {
+  id          String            @id @default(cuid())
+  userId      String
+  amount      Int               // Positive = added, negative = consumed
+  type        TransactionType
+  description String
+  projectId   String?
+  createdAt   DateTime          @default(now())
+
+  @@index([userId])
+}
+
+enum TransactionType {
+  MONTHLY_GRANT     // Plan renewal credit top-up
+  PIPELINE_CONSUME  // Building a game
+  ASSET_CONSUME     // Individual asset generation
+  PURCHASE          // Bought more credits
+  REFUND            // Credit refund
+}
+
+// ─────────────────────────────────────────────
+// PLATFORM SETTINGS
+// ─────────────────────────────────────────────
+
+model Setting {
+  key       String    @id
+  value     String
+  updatedAt DateTime  @updatedAt
+}
