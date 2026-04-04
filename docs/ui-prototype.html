@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FORGE — AI Game Studio</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --black: #0a0a0b;
+    --surface: #111114;
+    --surface2: #18181d;
+    --border: #2a2a35;
+    --border2: #3a3a48;
+    --text: #e8e8f0;
+    --muted: #6b6b82;
+    --accent: #ff5c35;
+    --accent2: #ff8c6b;
+    --green: #22c55e;
+    --yellow: #fbbf24;
+    --purple: #8b5cf6;
+    --blue: #3b82f6;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--black);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── LAYOUT ─────────────────────────────── */
+  .app { display: grid; grid-template-columns: 72px 260px 1fr; grid-template-rows: 100vh; }
+
+  /* ── ICON RAIL ───────────────────────────── */
+  .icon-rail {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 20px 0; gap: 4px;
+  }
+
+  .logo-mark {
+    width: 40px; height: 40px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 18px;
+    color: white; margin-bottom: 24px;
+    flex-shrink: 0;
+  }
+
+  .rail-btn {
+    width: 44px; height: 44px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    transition: all 0.15s;
+    position: relative;
+  }
+  .rail-btn:hover { background: var(--surface2); color: var(--text); }
+  .rail-btn.active { background: var(--accent); color: white; }
+  .rail-btn .tooltip {
+    position: absolute; left: 58px; top: 50%; transform: translateY(-50%);
+    background: var(--surface2); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 6px;
+    font-size: 12px; white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.15s;
+    font-family: 'DM Sans', sans-serif;
+    z-index: 100;
+  }
+  .rail-btn:hover .tooltip { opacity: 1; }
+
+  .rail-spacer { flex: 1; }
+
+  /* ── SIDEBAR ─────────────────────────────── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .new-game-btn {
+    width: 100%;
+    padding: 10px;
+    background: var(--accent);
+    border: none; border-radius: 8px;
+    color: white;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700; font-size: 13px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background 0.15s;
+  }
+  .new-game-btn:hover { background: #ff7a5a; }
+
+  .sidebar-section { padding: 16px 12px 8px; }
+  .sidebar-section-label {
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--muted); padding: 0 8px; margin-bottom: 8px;
+  }
+
+  .game-item {
+    padding: 10px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 10px;
+    transition: background 0.12s;
+  }
+  .game-item:hover { background: var(--surface2); }
+  .game-item.active { background: var(--surface2); }
+
+  .game-thumb {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+    border: 1px solid var(--border);
+  }
+
+  .game-info { flex: 1; min-width: 0; }
+  .game-name {
+    font-size: 13px; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .game-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  }
+  .status-dot.live { background: var(--green); }
+  .status-dot.building { background: var(--yellow); animation: pulse 1s infinite; }
+  .status-dot.draft { background: var(--muted); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── MAIN PANEL ──────────────────────────── */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── TOP BAR ─────────────────────────────── */
+  .topbar {
+    height: 56px; padding: 0 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .breadcrumb {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px;
+  }
+  .breadcrumb-root { color: var(--muted); }
+  .breadcrumb-sep { color: var(--border2); }
+  .breadcrumb-current { font-weight: 600; }
+
+  .topbar-spacer { flex: 1; }
+
+  .topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+  .btn {
+    padding: 7px 14px; border-radius: 7px; border: none;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500;
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+    transition: all 0.15s;
+  }
+  .btn-ghost { background: transparent; color: var(--muted); }
+  .btn-ghost:hover { background: var(--surface2); color: var(--text); }
+  .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border2); }
+  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover { background: #ff7a5a; }
+  .btn-green { background: var(--green); color: #0a1f0a; }
+  .btn-green:hover { background: #34d46e; }
+
+  /* ── CONTENT AREA ────────────────────────── */
+  .content { flex: 1; overflow: auto; }
+
+  /* ── GAME STUDIO ─────────────────────────── */
+  .studio { display: grid; grid-template-columns: 1fr 340px; height: 100%; }
+
+  /* ── CANVAS AREA ─────────────────────────── */
+  .canvas-area {
+    background: var(--black);
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--border);
+  }
+
+  .canvas-toolbar {
+    height: 44px; padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .toolbar-group {
+    display: flex; align-items: center; gap: 2px;
+    padding: 3px; background: var(--surface); border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .tool-btn {
+    width: 30px; height: 30px;
+    border-radius: 6px; border: none;
+    background: transparent; color: var(--muted);
+    cursor: pointer; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.12s;
+  }
+  .tool-btn:hover { background: var(--surface2); color: var(--text); }
+  .tool-btn.active { background: var(--accent); color: white; }
+
+  .canvas-frame {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    padding: 32px; position: relative;
+  }
+
+  .phone-frame {
+    width: 240px; height: 520px;
+    background: #0d0d10;
+    border-radius: 32px;
+    border: 2px solid var(--border2);
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 0 0 8px var(--surface), 0 0 0 9px var(--border), 0 32px 80px rgba(0,0,0,0.8);
+  }
+
+  .game-preview-screen {
+    width: 100%; height: 100%;
+    background: linear-gradient(180deg, #1a3a5c 0%, #2d6a4f 60%, #4a8c3f 100%);
+    position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Fake parallax layers */
+  .sky-layer {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, #0f2a4a 0%, #1a4a7a 50%, #2d6a4f 100%);
+  }
+  .cloud {
+    position: absolute;
+    background: rgba(255,255,255,0.08);
+    border-radius: 50px;
+  }
+  .mountain {
+    position: absolute; bottom: 55%;
+    width: 0; height: 0;
+    border-left: 40px solid transparent;
+    border-right: 40px solid transparent;
+    border-bottom: 60px solid rgba(30,60,80,0.6);
+  }
+  .ground {
+    position: absolute; bottom: 0;
+    width: 100%; height: 35%;
+    background: linear-gradient(180deg, #3a7a35 0%, #2d5c2a 100%);
+  }
+  .platform {
+    position: absolute;
+    background: #4a6340;
+    border-radius: 4px;
+    border-top: 3px solid #6a8a55;
+  }
+  .player-sprite {
+    position: absolute;
+    width: 28px; height: 32px;
+    background: #ff7b35;
+    border-radius: 4px 4px 0 0;
+    bottom: 35%; left: 30%;
+  }
+  .player-sprite::before {
+    content: '';
+    position: absolute; top: 4px; left: 6px;
+    width: 16px; height: 10px;
+    background: #ffb877;
+    border-radius: 2px;
+  }
+  .collectible {
+    position: absolute;
+    width: 12px; height: 12px;
+    background: #fbbf24;
+    border-radius: 50%;
+    animation: float 1.5s ease-in-out infinite;
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  .hud-score {
+    position: absolute; top: 12px; left: 12px;
+    color: white; font-family: 'DM Mono', monospace;
+    font-size: 11px; font-weight: 500;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  .hud-lives {
+    position: absolute; top: 12px; right: 12px;
+    color: #ff6b6b; font-size: 10px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  .mobile-controls {
+    position: absolute; bottom: 12px;
+    width: 100%; display: flex; justify-content: space-between;
+    padding: 0 10px;
+    pointer-events: none;
+  }
+  .dpad {
+    display: flex; gap: 4px;
+  }
+  .ctrl-btn {
+    width: 32px; height: 32px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: rgba(255,255,255,0.7);
+    backdrop-filter: blur(4px);
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+  .jump-btn {
+    width: 36px; height: 36px;
+    background: rgba(255,93,53,0.6);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    backdrop-filter: blur(4px);
+    border: 1px solid rgba(255,93,53,0.4);
+  }
+
+  .canvas-bottom {
+    height: 48px; padding: 0 16px;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .preview-label {
+    font-size: 11px; color: var(--muted);
+    font-family: 'DM Mono', monospace;
+  }
+  .platform-badge {
+    padding: 3px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 0.05em;
+    background: var(--surface2); color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .platform-badge.active { background: rgba(34,197,94,0.1); color: var(--green); border-color: var(--green); }
+
+  /* ── RIGHT PANEL ─────────────────────────── */
+  .right-panel {
+    background: var(--surface);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-tabs {
+    display: flex; border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .panel-tab {
+    flex: 1; padding: 12px 8px;
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent;
+    text-align: center;
+    transition: all 0.15s;
+    border: none; background: none;
+  }
+  .panel-tab:hover { color: var(--text); }
+  .panel-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .panel-content { flex: 1; overflow-y: auto; padding: 16px; }
+
+  /* ── PROPERTY SECTIONS ───────────────────── */
+  .prop-section { margin-bottom: 20px; }
+
+  .prop-section-title {
+    font-size: 10px; font-weight: 700;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  .prop-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .prop-label {
+    font-size: 12px; color: var(--muted);
+    width: 90px; flex-shrink: 0;
+  }
+
+  .prop-value {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px; color: var(--text);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .prop-value select {
+    background: transparent; border: none; color: var(--text);
+    font-size: 12px; width: 100%; outline: none;
+    font-family: 'DM Mono', monospace;
+    cursor: pointer;
+  }
+  .prop-value select option { background: var(--surface2); }
+
+  .prop-number {
+    display: flex; align-items: center;
+  }
+  .prop-number input {
+    background: transparent; border: none; color: var(--text);
+    font-size: 12px; width: 50px; outline: none;
+    font-family: 'DM Mono', monospace;
+  }
+  .prop-unit { font-size: 10px; color: var(--muted); }
+
+  .toggle {
+    width: 32px; height: 18px;
+    background: var(--border2);
+    border-radius: 9px; cursor: pointer;
+    position: relative; transition: background 0.15s;
+    flex-shrink: 0;
+  }
+  .toggle.on { background: var(--accent); }
+  .toggle::after {
+    content: ''; position: absolute;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: white; top: 2px; left: 2px;
+    transition: left 0.15s;
+  }
+  .toggle.on::after { left: 16px; }
+
+  /* ── SPRITE STRIP ────────────────────────── */
+  .sprite-strip {
+    display: flex; gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .sprite-frame {
+    width: 48px; height: 48px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; cursor: pointer;
+    position: relative;
+    transition: border-color 0.12s;
+  }
+  .sprite-frame:hover { border-color: var(--accent); }
+  .sprite-frame.active { border-color: var(--accent); background: rgba(255,92,53,0.1); }
+  .sprite-frame-label {
+    position: absolute; bottom: 2px; left: 0; right: 0;
+    text-align: center; font-size: 8px; color: var(--muted);
+    font-family: 'DM Mono', monospace;
+  }
+
+  .add-frame-btn {
+    width: 48px; height: 48px;
+    background: var(--surface2);
+    border: 1px dashed var(--border2);
+    border-radius: 6px;
+    color: var(--muted); font-size: 18px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.12s;
+  }
+  .add-frame-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── ANIM STATES ─────────────────────────── */
+  .anim-state {
+    padding: 8px 10px; border-radius: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    margin-bottom: 6px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: all 0.12s;
+  }
+  .anim-state:hover { border-color: var(--border2); }
+  .anim-state.active { border-color: var(--accent); background: rgba(255,92,53,0.08); }
+
+  .anim-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .anim-name { font-size: 12px; font-weight: 500; flex: 1; }
+  .anim-count { font-size: 10px; color: var(--muted); font-family: 'DM Mono', monospace; }
+
+  /* ── SCORING RULES ───────────────────────── */
+  .score-rule {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: 6px;
+  }
+
+  .score-rule-icon { font-size: 16px; }
+
+  .score-rule-info { flex: 1; }
+  .score-rule-label { font-size: 12px; }
+  .score-rule-detail { font-size: 10px; color: var(--muted); }
+
+  .score-badge {
+    padding: 2px 8px;
+    background: rgba(251,191,36,0.15);
+    color: var(--yellow);
+    border-radius: 4px;
+    font-size: 11px; font-weight: 600;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* ── PLATFORM SECTION ────────────────────── */
+  .platform-card {
+    padding: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .platform-card:hover { border-color: var(--border2); }
+  .platform-card.selected { border-color: var(--green); background: rgba(34,197,94,0.06); }
+
+  .platform-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .platform-icon { font-size: 20px; }
+  .platform-name { font-size: 13px; font-weight: 600; flex: 1; }
+  .platform-check {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px;
+    transition: all 0.12s;
+  }
+  .platform-card.selected .platform-check {
+    background: var(--green); border-color: var(--green); color: #0a1f0a;
+  }
+  .platform-info { font-size: 11px; color: var(--muted); }
+
+  /* ── PIPELINE PROGRESS ───────────────────── */
+  .pipeline {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+
+  .pipeline-step {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.12s;
+  }
+  .pipeline-step:last-child { border-bottom: none; }
+  .pipeline-step.done { background: rgba(34,197,94,0.04); }
+  .pipeline-step.running { background: rgba(251,191,36,0.04); }
+
+  .step-icon {
+    width: 28px; height: 28px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; flex-shrink: 0;
+  }
+  .step-icon.done { background: rgba(34,197,94,0.15); }
+  .step-icon.running { background: rgba(251,191,36,0.15); animation: pulse 1s infinite; }
+  .step-icon.pending { background: var(--surface2); color: var(--muted); }
+
+  .step-info { flex: 1; }
+  .step-name { font-size: 12px; font-weight: 500; }
+  .step-detail { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+  .step-badge {
+    font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    font-family: 'DM Mono', monospace;
+  }
+  .step-badge.done { background: rgba(34,197,94,0.15); color: var(--green); }
+  .step-badge.running { background: rgba(251,191,36,0.15); color: var(--yellow); }
+  .step-badge.pending { background: var(--surface2); color: var(--muted); }
+
+  /* ── AI CHAT ─────────────────────────────── */
+  .ai-chat {
+    border-top: 1px solid var(--border);
+    padding: 12px;
+    flex-shrink: 0;
+  }
+
+  .chat-input-row {
+    display: flex; gap: 8px; align-items: flex-end;
+  }
+
+  .chat-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--text); font-size: 13px;
+    font-family: 'DM Sans', sans-serif;
+    resize: none; outline: none;
+    max-height: 80px;
+    transition: border-color 0.15s;
+    line-height: 1.4;
+  }
+  .chat-input:focus { border-color: var(--accent); }
+  .chat-input::placeholder { color: var(--muted); }
+
+  .chat-send {
+    width: 36px; height: 36px;
+    background: var(--accent); border: none; border-radius: 8px;
+    color: white; cursor: pointer; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s; flex-shrink: 0;
+  }
+  .chat-send:hover { background: #ff7a5a; }
+
+  .chat-hint {
+    font-size: 10px; color: var(--muted);
+    margin-top: 6px;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .chat-chip {
+    padding: 2px 8px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; font-size: 10px; color: var(--muted);
+    cursor: pointer; transition: all 0.12s;
+  }
+  .chat-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── AI MESSAGE ──────────────────────────── */
+  .ai-message {
+    padding: 10px;
+    background: rgba(255,92,53,0.06);
+    border: 1px solid rgba(255,92,53,0.2);
+    border-radius: 8px; margin-bottom: 10px;
+    font-size: 12px; line-height: 1.5;
+  }
+  .ai-message-header {
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 6px; font-weight: 600; font-size: 11px;
+    color: var(--accent);
+  }
+
+  /* ── SCROLLBAR ───────────────────────────── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+  /* ── TABS ACTIVE STATE SIMULATION ───────── */
+  .tab-character { display: block; }
+  .tab-scoring { display: none; }
+  .tab-platform { display: none; }
+  .tab-build { display: none; }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ── ICON RAIL ── -->
+  <nav class="icon-rail">
+    <div class="logo-mark">F</div>
+
+    <button class="rail-btn active" title="My Games">
+      🎮
+      <span class="tooltip">My Games</span>
+    </button>
+    <button class="rail-btn" title="Assets">
+      🖼️
+      <span class="tooltip">Asset Library</span>
+    </button>
+    <button class="rail-btn" title="Templates">
+      📦
+      <span class="tooltip">Templates</span>
+    </button>
+    <button class="rail-btn" title="Analytics">
+      📊
+      <span class="tooltip">Analytics</span>
+    </button>
+
+    <div class="rail-spacer"></div>
+
+    <button class="rail-btn" title="Help">
+      ❓
+      <span class="tooltip">Help & Tutorials</span>
+    </button>
+    <button class="rail-btn" title="Settings">
+      ⚙️
+      <span class="tooltip">Settings</span>
+    </button>
+    <button class="rail-btn" title="Account" style="font-size:13px; background: var(--surface2); color: var(--text); border: 1px solid var(--border)">
+      AJ
+      <span class="tooltip">Account</span>
+    </button>
+  </nav>
+
+  <!-- ── SIDEBAR ── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">My Games</div>
+      <button class="new-game-btn" onclick="showNewGame()">
+        ＋ New Game
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-label">In Progress</div>
+
+      <div class="game-item active">
+        <div class="game-thumb" style="background: linear-gradient(135deg, #1a4a2e, #2d6a4f);">🦊</div>
+        <div class="game-info">
+          <div class="game-name">Fox Forest Run</div>
+          <div class="game-meta">Platformer · Android</div>
+        </div>
+        <div class="status-dot building"></div>
+      </div>
+
+      <div class="game-item">
+        <div class="game-thumb" style="background: linear-gradient(135deg, #1a1a4a, #2d2d7a);">🌊</div>
+        <div class="game-info">
+          <div class="game-name">Deep Dive</div>
+          <div class="game-meta">Runner · Web + Android</div>
+        </div>
+        <div class="status-dot draft"></div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-label">Published</div>
+
+      <div class="game-item">
+        <div class="game-thumb" style="background: linear-gradient(135deg, #4a1a1a, #7a2d2d);">🏰</div>
+        <div class="game-info">
+          <div class="game-name">Castle Crumble</div>
+          <div class="game-meta">Puzzle · 1,204 plays</div>
+        </div>
+        <div class="status-dot live"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <main class="main">
+
+    <!-- Top bar -->
+    <div class="topbar">
+      <div class="breadcrumb">
+        <span class="breadcrumb-root">My Games</span>
+        <span class="breadcrumb-sep">/</span>
+        <span class="breadcrumb-current">Fox Forest Run</span>
+      </div>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost">↩ Undo</button>
+        <button class="btn btn-outline">▶ Test on Phone</button>
+        <button class="btn btn-green">🚀 Publish</button>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+      <div class="studio">
+
+        <!-- ── CANVAS ── -->
+        <div class="canvas-area">
+          <div class="canvas-toolbar">
+            <div class="toolbar-group">
+              <button class="tool-btn active" title="Select">↖</button>
+              <button class="tool-btn" title="Move">✥</button>
+              <button class="tool-btn" title="Level Editor">🗺</button>
+            </div>
+            <div class="toolbar-group">
+              <button class="tool-btn" title="Zoom out">−</button>
+              <button class="tool-btn" style="font-size:10px; width:42px; font-family: 'DM Mono', monospace;">100%</button>
+              <button class="tool-btn" title="Zoom in">+</button>
+            </div>
+            <div style="flex:1"></div>
+            <div class="toolbar-group">
+              <button class="tool-btn" title="Android preview" style="font-size:11px;">📱</button>
+              <button class="tool-btn" title="Web preview" style="font-size:11px;">🌐</button>
+            </div>
+          </div>
+
+          <div class="canvas-frame">
+            <!-- Phone frame with live game preview -->
+            <div class="phone-frame">
+              <div class="game-preview-screen">
+                <div class="sky-layer"></div>
+                <!-- Clouds -->
+                <div class="cloud" style="width:80px;height:20px;top:12%;left:10%;"></div>
+                <div class="cloud" style="width:50px;height:14px;top:20%;left:60%;"></div>
+                <div class="cloud" style="width:65px;height:16px;top:8%;left:45%;"></div>
+                <!-- Mountains -->
+                <div class="mountain" style="left:20%; border-bottom-width:80px; border-left-width:50px; border-right-width:50px;"></div>
+                <div class="mountain" style="left:55%; border-bottom-width:60px; border-left-width:35px; border-right-width:35px;"></div>
+                <div class="mountain" style="left:75%; border-bottom-width:90px; border-left-width:55px; border-right-width:55px;"></div>
+                <!-- Ground -->
+                <div class="ground"></div>
+                <!-- Platforms -->
+                <div class="platform" style="width:80px;height:12px;bottom:50%;left:15%;"></div>
+                <div class="platform" style="width:60px;height:12px;bottom:62%;left:45%;"></div>
+                <div class="platform" style="width:70px;height:12px;bottom:55%;left:68%;"></div>
+                <!-- Player -->
+                <div class="player-sprite"></div>
+                <!-- Collectibles -->
+                <div class="collectible" style="bottom:54%;left:50%;animation-delay:0s;"></div>
+                <div class="collectible" style="bottom:67%;left:55%;animation-delay:0.5s;"></div>
+                <div class="collectible" style="bottom:60%;left:72%;animation-delay:1s;"></div>
+                <!-- HUD -->
+                <div class="hud-score">SCORE 240</div>
+                <div class="hud-lives">♥ ♥ ♥</div>
+                <!-- Controls -->
+                <div class="mobile-controls">
+                  <div class="dpad">
+                    <div class="ctrl-btn">◀</div>
+                    <div class="ctrl-btn">▶</div>
+                  </div>
+                  <div class="jump-btn">▲</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="canvas-bottom">
+            <span class="preview-label">Preview:</span>
+            <span class="platform-badge active">📱 Android</span>
+            <span class="platform-badge">🌐 Web</span>
+            <div style="flex:1"></div>
+            <span style="font-size:11px; color: var(--muted);">Level 1 of 30</span>
+          </div>
+        </div>
+
+        <!-- ── RIGHT PANEL ── -->
+        <div class="right-panel">
+          <div class="panel-tabs">
+            <button class="panel-tab active" onclick="switchTab('character', this)">Character</button>
+            <button class="panel-tab" onclick="switchTab('scoring', this)">Scoring</button>
+            <button class="panel-tab" onclick="switchTab('platform', this)">Platforms</button>
+            <button class="panel-tab" onclick="switchTab('build', this)">Build</button>
+          </div>
+
+          <div class="panel-content" id="panel-content">
+
+            <!-- CHARACTER TAB -->
+            <div id="tab-character">
+
+              <div class="ai-message">
+                <div class="ai-message-header">✦ FORGE AI</div>
+                Your fox character looks great! I detected 16 frames in your sprite sheet (4×4 grid). I've assigned them to animations — check they look right below.
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-title">🦊 Character</div>
+                <div class="prop-row">
+                  <span class="prop-label">Name</span>
+                  <div class="prop-value">
+                    <input style="background:transparent;border:none;color:var(--text);font-size:12px;width:100%;outline:none;font-family:'DM Mono',monospace;" value="Fox">
+                  </div>
+                </div>
+                <div class="prop-row">
+                  <span class="prop-label">Move speed</span>
+                  <div class="prop-value prop-number">
+                    <input type="number" value="280" style="background:transparent;border:none;color:var(--text);font-size:12px;width:50px;outline:none;font-family:'DM Mono',monospace;">
+                    <span class="prop-unit">px/s</span>
+                  </div>
+                </div>
+                <div class="prop-row">
+                  <span class="prop-label">Jump height</span>
+                  <div class="prop-value prop-number">
+                    <input type="number" value="720" style="background:transparent;border:none;color:var(--text);font-size:12px;width:50px;outline:none;font-family:'DM Mono',monospace;">
+                    <span class="prop-unit">force</span>
+                  </div>
+                </div>
+                <div class="prop-row">
+                  <span class="prop-label">Lives</span>
+                  <div class="prop-value prop-number">
+                    <input type="number" value="3" min="1" max="9" style="background:transparent;border:none;color:var(--text);font-size:12px;width:50px;outline:none;font-family:'DM Mono',monospace;">
+                    <span class="prop-unit">lives</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-title">🎞 Animations</div>
+
+                <div class="anim-state active">
+                  <div class="anim-dot" style="background:#22c55e;"></div>
+                  <span class="anim-name">Run</span>
+                  <span class="anim-count">4 frames @ 8fps</span>
+                </div>
+                <div class="anim-state">
+                  <div class="anim-dot" style="background:#3b82f6;"></div>
+                  <span class="anim-name">Idle</span>
+                  <span class="anim-count">2 frames @ 4fps</span>
+                </div>
+                <div class="anim-state">
+                  <div class="anim-dot" style="background:#fbbf24;"></div>
+                  <span class="anim-name">Jump</span>
+                  <span class="anim-count">1 frame</span>
+                </div>
+                <div class="anim-state">
+                  <div class="anim-dot" style="background:#f97316;"></div>
+                  <span class="anim-name">Fall</span>
+                  <span class="anim-count">1 frame</span>
+                </div>
+                <div class="anim-state">
+                  <div class="anim-dot" style="background:#ef4444;"></div>
+                  <span class="anim-name">Hurt</span>
+                  <span class="anim-count">2 frames @ 6fps</span>
+                </div>
+
+                <div style="margin-top:8px;">
+                  <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Run animation frames:</div>
+                  <div class="sprite-strip">
+                    <div class="sprite-frame active">🦊<div class="sprite-frame-label">f1</div></div>
+                    <div class="sprite-frame">🦊<div class="sprite-frame-label">f2</div></div>
+                    <div class="sprite-frame">🦊<div class="sprite-frame-label">f3</div></div>
+                    <div class="sprite-frame">🦊<div class="sprite-frame-label">f4</div></div>
+                    <div class="add-frame-btn">+</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-title">🖼 Sprite Source</div>
+                <div style="padding:12px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; text-align:center;">
+                  <div style="font-size:24px;margin-bottom:6px;">📋</div>
+                  <div style="font-size:12px;color:var(--muted);">fox-sprite-sheet.png</div>
+                  <div style="font-size:10px;color:var(--muted);margin-top:2px;">4×4 grid · 256×256 · bg removed</div>
+                  <button style="margin-top:10px;width:100%;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:11px;cursor:pointer;">
+                    Replace Sprite
+                  </button>
+                </div>
+              </div>
+
+            </div><!-- /tab-character -->
+
+            <!-- SCORING TAB (hidden) -->
+            <div id="tab-scoring" style="display:none;">
+
+              <div class="prop-section">
+                <div class="prop-section-title">⭐ Points Rules</div>
+
+                <div class="score-rule">
+                  <span class="score-rule-icon">🌰</span>
+                  <div class="score-rule-info">
+                    <div class="score-rule-label">Collect acorn</div>
+                    <div class="score-rule-detail">Standard collectible</div>
+                  </div>
+                  <span class="score-badge">+10</span>
+                </div>
+
+                <div class="score-rule">
+                  <span class="score-rule-icon">💎</span>
+                  <div class="score-rule-info">
+                    <div class="score-rule-label">Collect gem</div>
+                    <div class="score-rule-detail">Rare collectible</div>
+                  </div>
+                  <span class="score-badge">+50</span>
+                </div>
+
+                <div class="score-rule">
+                  <span class="score-rule-icon">⚡</span>
+                  <div class="score-rule-info">
+                    <div class="score-rule-label">Speed bonus</div>
+                    <div class="score-rule-detail">Finish before par time</div>
+                  </div>
+                  <span class="score-badge">+500</span>
+                </div>
+
+                <div class="score-rule">
+                  <span class="score-rule-icon">🔥</span>
+                  <div class="score-rule-info">
+                    <div class="score-rule-label">Combo ×2</div>
+                    <div class="score-rule-detail">After 5 in a row</div>
+                  </div>
+                  <span class="score-badge">×2</span>
+                </div>
+
+                <button style="width:100%;padding:8px;margin-top:4px;background:var(--surface2);border:1px dashed var(--border2);border-radius:8px;color:var(--muted);font-size:12px;cursor:pointer;">
+                  + Add Rule
+                </button>
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-title">⭐ Star Rating</div>
+                <div class="prop-row">
+                  <span class="prop-label">⭐⭐⭐ 3 stars</span>
+                  <div class="prop-value prop-number">
+                    <input type="number" value="800" style="background:transparent;border:none;color:var(--text);font-size:12px;width:60px;outline:none;font-family:'DM Mono',monospace;">
+                    <span class="prop-unit">pts</span>
+                  </div>
+                </div>
+                <div class="prop-row">
+                  <span class="prop-label">⭐⭐ 2 stars</span>
+                  <div class="prop-value prop-number">
+                    <input type="number" value="400" style="background:transparent;border:none;color:var(--text);font-size:12px;width:60px;outline:none;font-family:'DM Mono',monospace;">
+                    <span class="prop-unit">pts</span>
+                  </div>
+                </div>
+                <div class="prop-row" style="align-items:center;">
+                  <span class="prop-label">High score</span>
+                  <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                  <span style="font-size:11px;color:var(--muted);margin-left:4px;">Show on menu</span>
+                </div>
+              </div>
+
+            </div><!-- /tab-scoring -->
+
+            <!-- PLATFORM TAB (hidden) -->
+            <div id="tab-platform" style="display:none;">
+
+              <div class="prop-section">
+                <div class="prop-section-title">📱 Where Players Play</div>
+
+                <div class="platform-card selected">
+                  <div class="platform-card-header">
+                    <span class="platform-icon">📱</span>
+                    <span class="platform-name">Android</span>
+                    <div class="platform-check">✓</div>
+                  </div>
+                  <div class="platform-info">Free to test · $25 to publish on Play Store</div>
+                </div>
+
+                <div class="platform-card selected">
+                  <div class="platform-card-header">
+                    <span class="platform-icon">🌐</span>
+                    <span class="platform-name">Web Browser</span>
+                    <div class="platform-check">✓</div>
+                  </div>
+                  <div class="platform-info">Share a link · players play instantly</div>
+                </div>
+
+                <div class="platform-card" onclick="this.classList.toggle('selected')">
+                  <div class="platform-card-header">
+                    <span class="platform-icon">🍎</span>
+                    <span class="platform-name">iOS (iPhone)</span>
+                    <div class="platform-check"></div>
+                  </div>
+                  <div class="platform-info">$99/year · Requires Mac computer</div>
+                </div>
+
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-title">⚙ App Settings</div>
+                <div class="prop-row">
+                  <span class="prop-label">App name</span>
+                  <div class="prop-value">
+                    <input style="background:transparent;border:none;color:var(--text);font-size:12px;width:100%;outline:none;font-family:'DM Mono',monospace;" value="Fox Forest Run">
+                  </div>
+                </div>
+                <div class="prop-row">
+                  <span class="prop-label">Orientation</span>
+                  <div class="prop-value">
+                    <select>
+                      <option>Portrait</option>
+                      <option>Landscape</option>
+                      <option>Both</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="prop-row">
+                  <span class="prop-label">Target age</span>
+                  <div class="prop-value">
+                    <select>
+                      <option>Everyone (4+)</option>
+                      <option>Ages 9+</option>
+                      <option>Ages 12+</option>
+                      <option>Ages 17+</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+            </div><!-- /tab-platform -->
+
+            <!-- BUILD TAB (hidden) -->
+            <div id="tab-build" style="display:none;">
+
+              <div class="prop-section">
+                <div class="prop-section-title">🔨 Build Status</div>
+
+                <div class="pipeline">
+                  <div class="pipeline-step done">
+                    <div class="step-icon done">✓</div>
+                    <div class="step-info">
+                      <div class="step-name">Game Design</div>
+                      <div class="step-detail">Platformer · Forest theme · 30 levels</div>
+                    </div>
+                    <span class="step-badge done">Done</span>
+                  </div>
+                  <div class="pipeline-step done">
+                    <div class="step-icon done">✓</div>
+                    <div class="step-info">
+                      <div class="step-name">Art Processing</div>
+                      <div class="step-detail">16 frames · BG removed · Scaled</div>
+                    </div>
+                    <span class="step-badge done">Done</span>
+                  </div>
+                  <div class="pipeline-step running">
+                    <div class="step-icon running">⚙</div>
+                    <div class="step-info">
+                      <div class="step-name">Game Engine</div>
+                      <div class="step-detail">Generating 30 levels...</div>
+                    </div>
+                    <span class="step-badge running">Running</span>
+                  </div>
+                  <div class="pipeline-step">
+                    <div class="step-icon pending">🔍</div>
+                    <div class="step-info">
+                      <div class="step-name">Quality Check</div>
+                      <div class="step-detail">Waiting for engine...</div>
+                    </div>
+                    <span class="step-badge pending">Queued</span>
+                  </div>
+                  <div class="pipeline-step">
+                    <div class="step-icon pending">📦</div>
+                    <div class="step-info">
+                      <div class="step-name">Android Build</div>
+                      <div class="step-detail">Creates installable APK</div>
+                    </div>
+                    <span class="step-badge pending">Queued</span>
+                  </div>
+                  <div class="pipeline-step">
+                    <div class="step-icon pending">🌐</div>
+                    <div class="step-info">
+                      <div class="step-name">Web Deploy</div>
+                      <div class="step-detail">Creates shareable link</div>
+                    </div>
+                    <span class="step-badge pending">Queued</span>
+                  </div>
+                </div>
+
+                <div style="text-align:center;padding:8px;font-size:12px;color:var(--muted);">
+                  ~4 minutes remaining
+                </div>
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-title">📤 When Ready</div>
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <button class="btn btn-outline" style="width:100%;justify-content:center;opacity:0.4;cursor:not-allowed;">
+                    📥 Download APK
+                  </button>
+                  <button class="btn btn-outline" style="width:100%;justify-content:center;opacity:0.4;cursor:not-allowed;">
+                    🔗 Copy Play Link
+                  </button>
+                  <button class="btn btn-outline" style="width:100%;justify-content:center;opacity:0.4;cursor:not-allowed;">
+                    🚀 Submit to Play Store
+                  </button>
+                </div>
+              </div>
+
+            </div><!-- /tab-build -->
+
+          </div><!-- /panel-content -->
+
+          <!-- AI Chat bar -->
+          <div class="ai-chat">
+            <div class="chat-input-row">
+              <textarea class="chat-input" placeholder="Ask FORGE AI — 'make the fox jump higher' or 'add a double jump'..." rows="1"></textarea>
+              <button class="chat-send">→</button>
+            </div>
+            <div class="chat-hint">
+              <span class="chat-chip">Make jump higher</span>
+              <span class="chat-chip">Add double jump</span>
+              <span class="chat-chip">Make game harder</span>
+              <span class="chat-chip">Change art style</span>
+            </div>
+          </div>
+
+        </div><!-- /right-panel -->
+
+      </div><!-- /studio -->
+    </div><!-- /content -->
+
+  </main>
+
+</div><!-- /app -->
+
+<script>
+  function switchTab(tab, el) {
+    // Hide all tabs
+    ['character','scoring','platform','build'].forEach(t => {
+      document.getElementById('tab-' + t).style.display = 'none';
+    });
+    document.querySelectorAll('.panel-tab').forEach(b => b.classList.remove('active'));
+
+    // Show selected
+    document.getElementById('tab-' + tab).style.display = 'block';
+    el.classList.add('active');
+  }
+
+  function showNewGame() {
+    alert('New Game wizard would open here — asking:\n\n1. "What kind of game?" (genre picker)\n2. "Describe it in a sentence"\n3. "Upload your character art (optional)"\n\nThen the AI builds the GDD and starts the pipeline.');
+  }
+
+  // Animate the building indicator
+  let buildStep = 0;
+  const steps = ['Generating level layouts...', 'Placing collectibles...', 'Spawning enemies...', 'Finishing up...'];
+  setInterval(() => {
+    const detail = document.querySelector('.pipeline-step.running .step-detail');
+    if (detail) {
+      detail.textContent = steps[buildStep % steps.length];
+      buildStep++;
+    }
+  }, 2000);
+
+  // Auto-resize chat textarea
+  document.querySelector('.chat-input').addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 80) + 'px';
+  });
+</script>
+
+</body>
+</html>

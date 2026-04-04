@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "launchDate": null,
+  "specsComplete": {
+    "00-SETUP": false, "01-game-design": false, "02-asset-pipeline": false,
+    "02b-art-intake": false, "03-game-engine": false, "03b-platformer": false,
+    "03c-reuse": false, "04-qa": false, "04b-scoring": false,
+    "05-build": false, "05b-platform": false, "06-publishing": false,
+    "07-monetization": false, "08-platform-ui": false, "09-backend-api": false,
+    "10-database": false, "11-runner": false, "12-match3": false,
+    "13-idle": false, "14-device-compat": false, "15-level-editor": false,
+    "16-ui-screens": false, "17-analytics": false, "18-payouts": false,
+    "19-testing": false, "20-hosting": false, "21-launch": false
+  }
+}

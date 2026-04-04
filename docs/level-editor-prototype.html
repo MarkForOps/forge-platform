@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FORGE — Level Editor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --black: #0a0a0b;
+    --surface: #111114;
+    --surface2: #18181d;
+    --border: #2a2a35;
+    --border2: #3a3a48;
+    --text: #e8e8f0;
+    --muted: #6b6b82;
+    --accent: #ff5c35;
+    --green: #22c55e;
+    --yellow: #fbbf24;
+    --blue: #3b82f6;
+    --purple: #8b5cf6;
+
+    /* Tile colors */
+    --tile-solid: #4a6340;
+    --tile-solid-top: #6a8a55;
+    --tile-platform: #8B5E3C;
+    --tile-hazard: #cc3333;
+    --tile-exit: #fbbf24;
+    --tile-empty: transparent;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--black); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    height: 52px; display: flex; align-items: center; padding: 0 16px; gap: 12px;
+    border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0;
+  }
+  .back-btn {
+    width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border2);
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 14px;
+    display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+  }
+  .back-btn:hover { background: var(--surface2); color: var(--text); }
+  .game-title { font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; }
+  .level-selector { display: flex; align-items: center; gap: 6px; }
+  .level-selector select {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); padding: 4px 8px;
+    font-size: 12px; font-family: 'DM Mono', monospace; outline: none; cursor: pointer;
+  }
+  .topbar-spacer { flex: 1; }
+  .ai-bar {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px; flex: 1; max-width: 400px;
+  }
+  .ai-bar input {
+    flex: 1; background: transparent; border: none; color: var(--text);
+    font-size: 12px; outline: none; font-family: 'DM Sans', sans-serif;
+  }
+  .ai-bar input::placeholder { color: var(--muted); }
+  .ai-go { background: var(--accent); border: none; border-radius: 6px; color: white; padding: 4px 10px; font-size: 11px; cursor: pointer; }
+  .save-btn {
+    padding: 7px 14px; border-radius: 7px; background: var(--green);
+    border: none; color: #0a1f0a; font-weight: 600; font-size: 13px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  .save-btn:hover { background: #34d46e; }
+
+  /* ── MAIN LAYOUT ── */
+  .workspace { flex: 1; display: grid; grid-template-columns: 200px 1fr 220px; overflow: hidden; }
+
+  /* ── LEFT PALETTE ── */
+  .palette {
+    background: var(--surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto;
+  }
+  .palette-section { padding: 12px; border-bottom: 1px solid var(--border); }
+  .palette-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .tool-btn {
+    padding: 8px 6px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--muted); cursor: pointer;
+    font-size: 10px; text-align: center; transition: all 0.12s;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .tool-btn .icon { font-size: 16px; }
+  .tool-btn:hover { border-color: var(--border2); color: var(--text); }
+  .tool-btn.active { border-color: var(--accent); background: rgba(255,92,53,0.1); color: var(--accent); }
+
+  .tile-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .tile-swatch {
+    width: 100%; aspect-ratio: 1;
+    border-radius: 4px; border: 2px solid transparent;
+    cursor: pointer; transition: all 0.12s;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-family: 'DM Mono', monospace;
+  }
+  .tile-swatch:hover { transform: scale(1.08); }
+  .tile-swatch.active { border-color: white; }
+  .tile-swatch[data-tile="0"] { background: var(--surface2); border-color: var(--border); color: var(--muted); }
+  .tile-swatch[data-tile="1"] { background: var(--tile-solid); border-top-color: var(--tile-solid-top); }
+  .tile-swatch[data-tile="2"] { background: var(--tile-platform); }
+  .tile-swatch[data-tile="3"] { background: var(--tile-hazard); }
+  .tile-swatch[data-tile="4"] { background: var(--tile-exit); }
+
+  .entity-list { display: flex; flex-direction: column; gap: 4px; }
+  .entity-btn {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 8px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface2); cursor: pointer; transition: all 0.12s;
+    font-size: 12px; color: var(--muted);
+  }
+  .entity-btn:hover { border-color: var(--border2); color: var(--text); }
+  .entity-btn.active { border-color: var(--accent); background: rgba(255,92,53,0.1); color: var(--accent); }
+  .entity-icon { font-size: 16px; width: 24px; text-align: center; }
+
+  .eraser-btn {
+    width: 100%; padding: 8px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--surface2);
+    color: var(--muted); cursor: pointer; font-size: 12px;
+    transition: all 0.12s; margin-top: 6px;
+  }
+  .eraser-btn:hover, .eraser-btn.active { border-color: var(--border2); color: var(--text); background: var(--surface); }
+
+  /* ── CANVAS AREA ── */
+  .canvas-area {
+    position: relative; overflow: auto; background: #0d0d12;
+    background-image: radial-gradient(circle, #1a1a22 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .canvas-scroll { padding: 32px; display: inline-block; }
+  #level-canvas { display: block; cursor: crosshair; image-rendering: pixelated; }
+
+  /* ── CANVAS TOOLBAR (floating) ── */
+  .canvas-tools {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 5px; z-index: 10;
+  }
+  .ct-btn {
+    width: 30px; height: 30px; border-radius: 6px; border: none;
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; transition: all 0.12s;
+  }
+  .ct-btn:hover { background: var(--surface2); color: var(--text); }
+  .ct-sep { width: 1px; height: 20px; background: var(--border); }
+  .zoom-display {
+    font-size: 11px; font-family: 'DM Mono', monospace;
+    color: var(--muted); padding: 0 4px; min-width: 40px; text-align: center;
+  }
+
+  /* ── RIGHT PANEL ── */
+  .right-panel {
+    background: var(--surface); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto;
+  }
+  .panel-section { padding: 12px; border-bottom: 1px solid var(--border); }
+  .panel-title {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px;
+  }
+  .prop-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .prop-label { font-size: 11px; color: var(--muted); flex: 1; }
+  .prop-input {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 5px;
+    color: var(--text); padding: 4px 7px; font-size: 11px;
+    font-family: 'DM Mono', monospace; width: 60px; outline: none; text-align: right;
+  }
+  .prop-input:focus { border-color: var(--accent); }
+
+  .level-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .stat-card {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 7px;
+    padding: 8px; text-align: center;
+  }
+  .stat-num { font-size: 18px; font-weight: 700; font-family: 'Syne', sans-serif; }
+  .stat-label { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .difficulty-bar {
+    width: 100%; height: 8px; background: var(--surface2);
+    border-radius: 4px; overflow: hidden; margin-top: 4px;
+  }
+  .difficulty-fill {
+    height: 100%; border-radius: 4px; transition: width 0.3s;
+    background: linear-gradient(90deg, var(--green), var(--yellow), var(--accent));
+  }
+
+  .hint-box {
+    background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.2);
+    border-radius: 8px; padding: 10px; font-size: 11px; color: #93c5fd;
+    line-height: 1.5; margin-top: 8px;
+  }
+  .hint-box strong { color: #60a5fa; }
+
+  .ai-suggestions { display: flex; flex-direction: column; gap: 5px; }
+  .ai-suggestion {
+    padding: 8px 10px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 7px; font-size: 11px; color: var(--muted);
+    cursor: pointer; transition: all 0.12s; line-height: 1.4;
+  }
+  .ai-suggestion:hover { border-color: var(--accent); color: var(--text); background: rgba(255,92,53,0.06); }
+
+  /* ── ORIENTATION TOGGLE ── */
+  .orient-toggle {
+    display: flex; border-radius: 7px; border: 1px solid var(--border);
+    overflow: hidden; background: var(--surface2);
+  }
+  .orient-btn {
+    flex: 1; padding: 5px 0; border: none; background: transparent;
+    color: var(--muted); font-size: 11px; cursor: pointer; transition: all 0.12s;
+  }
+  .orient-btn.active { background: var(--accent); color: white; }
+
+  /* ── STATUS BAR ── */
+  .statusbar {
+    height: 26px; display: flex; align-items: center; padding: 0 16px; gap: 16px;
+    border-top: 1px solid var(--border); background: var(--surface);
+    font-size: 10px; color: var(--muted); font-family: 'DM Mono', monospace; flex-shrink: 0;
+  }
+  .status-item { display: flex; align-items: center; gap: 5px; }
+  .status-sep { color: var(--border2); }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <button class="back-btn">←</button>
+  <span class="game-title">Fox Forest Run</span>
+  <span style="color:var(--muted);font-size:12px;">/</span>
+  <div class="level-selector">
+    <span style="font-size:12px;color:var(--muted);">Level</span>
+    <select id="level-select" onchange="loadLevel(this.value)">
+      <option value="1">1 — Tutorial</option>
+      <option value="2" selected>2 — Forest Path</option>
+      <option value="3">3 — River Crossing</option>
+      <option value="4">4 — Treetops</option>
+      <option value="5">5 — Owl's Lair</option>
+    </select>
+  </div>
+  <div class="topbar-spacer"></div>
+  <div class="ai-bar">
+    <span style="font-size:14px;">✦</span>
+    <input type="text" placeholder="Tell AI what to change... 'add more platforms near the start'" id="ai-input">
+    <button class="ai-go" onclick="applyAI()">Apply</button>
+  </div>
+  <button class="save-btn" onclick="saveLevel()">Save Level</button>
+</div>
+
+<!-- WORKSPACE -->
+<div class="workspace">
+
+  <!-- LEFT: PALETTE -->
+  <div class="palette">
+
+    <div class="palette-section">
+      <div class="palette-label">Tool</div>
+      <div class="tool-grid">
+        <button class="tool-btn active" id="tool-paint" onclick="setTool('paint')">
+          <span class="icon">🖌️</span>Paint
+        </button>
+        <button class="tool-btn" id="tool-fill" onclick="setTool('fill')">
+          <span class="icon">🪣</span>Fill
+        </button>
+        <button class="tool-btn" id="tool-erase" onclick="setTool('erase')">
+          <span class="icon">⌫</span>Erase
+        </button>
+        <button class="tool-btn" id="tool-select" onclick="setTool('select')">
+          <span class="icon">↖</span>Select
+        </button>
+      </div>
+    </div>
+
+    <div class="palette-section">
+      <div class="palette-label">Tiles</div>
+      <div class="tile-palette">
+        <div class="tile-swatch active" data-tile="0" onclick="selectTile(0)" title="Erase / Air">∅</div>
+        <div class="tile-swatch" data-tile="1" onclick="selectTile(1)" title="Solid ground"></div>
+        <div class="tile-swatch" data-tile="2" onclick="selectTile(2)" title="Platform (one-way)"></div>
+        <div class="tile-swatch" data-tile="3" onclick="selectTile(3)" title="Hazard / Spikes"></div>
+        <div class="tile-swatch" data-tile="4" onclick="selectTile(4)" title="Level exit"></div>
+      </div>
+      <div style="margin-top:6px;font-size:10px;color:var(--muted);line-height:1.5;">
+        ∅ Air · ▪ Ground · — Platform · ⚡ Hazard · ★ Exit
+      </div>
+    </div>
+
+    <div class="palette-section">
+      <div class="palette-label">Place</div>
+      <div class="entity-list">
+        <button class="entity-btn" id="ent-player" onclick="selectEntity('player')">
+          <span class="entity-icon">🦊</span> Player start
+        </button>
+        <button class="entity-btn" id="ent-enemy" onclick="selectEntity('enemy')">
+          <span class="entity-icon">🦉</span> Enemy (Owl)
+        </button>
+        <button class="entity-btn" id="ent-acorn" onclick="selectEntity('acorn')">
+          <span class="entity-icon">🌰</span> Acorn (+10)
+        </button>
+        <button class="entity-btn" id="ent-gem" onclick="selectEntity('gem')">
+          <span class="entity-icon">💎</span> Gem (+50)
+        </button>
+        <button class="entity-btn" id="ent-checkpoint" onclick="selectEntity('checkpoint')">
+          <span class="entity-icon">🏁</span> Checkpoint
+        </button>
+      </div>
+    </div>
+
+    <div class="palette-section" style="flex:1;">
+      <div class="palette-label">Quick actions</div>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <button class="eraser-btn" onclick="clearLevel()">🗑 Clear level</button>
+        <button class="eraser-btn" onclick="regenerateAI()">✦ AI regenerate</button>
+        <button class="eraser-btn" onclick="testLevel()">▶ Test this level</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CENTER: CANVAS -->
+  <div class="canvas-area" id="canvas-area">
+    <div class="canvas-tools">
+      <button class="ct-btn" onclick="zoomOut()" title="Zoom out">−</button>
+      <span class="zoom-display" id="zoom-display">100%</span>
+      <button class="ct-btn" onclick="zoomIn()" title="Zoom in">+</button>
+      <div class="ct-sep"></div>
+      <button class="ct-btn" onclick="fitToScreen()" title="Fit to screen">⤢</button>
+      <div class="ct-sep"></div>
+      <button class="ct-btn" onclick="undo()" title="Undo">↩</button>
+      <button class="ct-btn" onclick="redo()" title="Redo">↪</button>
+    </div>
+    <div class="canvas-scroll">
+      <canvas id="level-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- RIGHT: PROPERTIES -->
+  <div class="right-panel">
+
+    <div class="panel-section">
+      <div class="panel-title">Preview orientation</div>
+      <div class="orient-toggle">
+        <button class="orient-btn active" onclick="setOrientation('portrait', this)">Portrait</button>
+        <button class="orient-btn" onclick="setOrientation('landscape', this)">Landscape</button>
+      </div>
+      <div style="margin-top:8px;display:flex;align-items:center;gap:6px;">
+        <span style="font-size:11px;color:var(--muted);">Preview device:</span>
+        <select style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:3px 6px;font-size:11px;outline:none;">
+          <option>Galaxy S25 (2340×1080)</option>
+          <option>Pixel 9 (2424×1080)</option>
+          <option>Budget HD (1280×720)</option>
+          <option>Tablet 10" (2560×1600)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Level settings</div>
+      <div class="prop-row">
+        <span class="prop-label">Par time</span>
+        <input class="prop-input" type="number" value="90" id="par-time"> s
+      </div>
+      <div class="prop-row">
+        <span class="prop-label">Starting lives</span>
+        <input class="prop-input" type="number" value="3" min="1" max="9" id="lives">
+      </div>
+      <div class="prop-row">
+        <span class="prop-label">Music</span>
+        <select style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:3px 6px;font-size:11px;outline:none;" id="music-track">
+          <option>Forest Day</option>
+          <option>Forest Night</option>
+          <option>Underground</option>
+          <option>Boss Theme</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Level stats</div>
+      <div class="level-stats">
+        <div class="stat-card">
+          <div class="stat-num" id="stat-tiles" style="color:var(--blue);">0</div>
+          <div class="stat-label">Tiles placed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-enemies" style="color:var(--accent);">0</div>
+          <div class="stat-label">Enemies</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-collectibles" style="color:var(--yellow);">0</div>
+          <div class="stat-label">Collectibles</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-maxscore" style="color:var(--green);">0</div>
+          <div class="stat-label">Max score</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:3px;">
+          <span>Difficulty estimate</span>
+          <span id="diff-label">Medium</span>
+        </div>
+        <div class="difficulty-bar">
+          <div class="difficulty-fill" id="diff-bar" style="width:50%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">AI suggestions</div>
+      <div class="ai-suggestions">
+        <div class="ai-suggestion" onclick="applyAISuggestion(this)">
+          ✦ Add more platforms before the first enemy
+        </div>
+        <div class="ai-suggestion" onclick="applyAISuggestion(this)">
+          ✦ Place a gem near the hardest gap
+        </div>
+        <div class="ai-suggestion" onclick="applyAISuggestion(this)">
+          ✦ This level may be too hard — reduce enemy count
+        </div>
+        <div class="ai-suggestion" onclick="applyAISuggestion(this)">
+          ✦ Add a checkpoint at column 18
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="hint-box">
+        <strong>Tip:</strong> Paint tiles with your mouse. Right-click to erase.
+        Select an entity then click to place it. Use the AI bar above to
+        describe changes in plain language.
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- STATUS BAR -->
+<div class="statusbar">
+  <span class="status-item">Col <span id="cursor-col" style="color:var(--text)">—</span></span>
+  <span class="status-sep">·</span>
+  <span class="status-item">Row <span id="cursor-row" style="color:var(--text)">—</span></span>
+  <span class="status-sep">·</span>
+  <span class="status-item">Tile: <span id="current-tile" style="color:var(--text)">Air</span></span>
+  <span class="status-sep">·</span>
+  <span class="status-item">Tool: <span id="current-tool" style="color:var(--text)">Paint</span></span>
+  <div style="flex:1"></div>
+  <span class="status-item" style="color:var(--green);">Level 2 · Forest Path</span>
+  <span class="status-sep">·</span>
+  <span class="status-item">30×16 tiles</span>
+</div>
+
+<script>
+// ── CONSTANTS ──────────────────────────────────────────────────────────────
+const COLS = 30, ROWS = 16, TILE_SIZE = 32;
+const TILE_NAMES = ['Air', 'Ground', 'Platform', 'Hazard', 'Exit'];
+const TILE_COLORS = ['transparent', '#4a6340', '#8B5E3C', '#cc3333', '#fbbf24'];
+const TILE_TOP_COLORS = ['transparent', '#6a8a55', '#a0714a', '#ff4444', '#ffd700'];
+const ENTITY_ICONS = { player: '🦊', enemy: '🦉', acorn: '🌰', gem: '💎', checkpoint: '🏁' };
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let tiles = [];
+let entities = [];
+let selectedTile = 0;
+let selectedEntity = null;
+let currentTool = 'paint';
+let isDrawing = false;
+let zoom = 1;
+let history = [];
+let historyIndex = -1;
+
+const canvas = document.getElementById('level-canvas');
+const ctx = canvas.getContext('2d');
+
+// ── INITIALIZE ─────────────────────────────────────────────────────────────
+function init() {
+  canvas.width = COLS * TILE_SIZE;
+  canvas.height = ROWS * TILE_SIZE;
+  loadLevel(2);
+}
+
+function loadLevel(num) {
+  tiles = Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => defaultTile(r, c, parseInt(num)))
+  );
+  entities = defaultEntities(parseInt(num));
+  saveHistory();
+  render();
+  updateStats();
+}
+
+function defaultTile(row, col, level) {
+  // Ground rows
+  if (row >= ROWS - 2) return 1;
+  // Some platforms based on level
+  const plats = level === 2 ? [
+    [12,4],[13,4],[14,4], [18,7],[19,7],[20,7],
+    [7,9],[8,9],[9,9],   [23,10],[24,10],[25,10]
+  ] : [];
+  if (plats.some(([c,r]) => c===col && r===row)) return 2;
+  // Hazards
+  if (level >= 2 && row === ROWS-3 && (col === 15 || col === 22)) return 3;
+  // Exit
+  if (col === COLS-2 && row === ROWS-3) return 4;
+  return 0;
+}
+
+function defaultEntities(level) {
+  const ents = [
+    { type: 'player', col: 2, row: ROWS-3 },
+    { type: 'acorn', col: 13, row: 3 },
+    { type: 'acorn', col: 19, row: 6 },
+    { type: 'acorn', col: 8, row: 8 },
+    { type: 'gem', col: 24, row: 9 },
+    { type: 'enemy', col: 17, row: ROWS-3 },
+    { type: 'enemy', col: 26, row: ROWS-3 },
+  ];
+  if (level >= 3) ents.push({ type: 'checkpoint', col: 15, row: ROWS-3 });
+  return ents;
+}
+
+// ── RENDERING ──────────────────────────────────────────────────────────────
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Background
+  ctx.fillStyle = '#1a3a5c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Simple sky gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.6);
+  grad.addColorStop(0, '#0f2a4a');
+  grad.addColorStop(1, '#1a4a7a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height * 0.6);
+
+  // Ground background
+  ctx.fillStyle = '#1a3a1a';
+  ctx.fillRect(0, canvas.height * 0.6, canvas.width, canvas.height * 0.4);
+
+  // Tiles
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const t = tiles[r][c];
+      if (t === 0) continue;
+      const x = c * TILE_SIZE, y = r * TILE_SIZE;
+      const w = TILE_SIZE, h = TILE_SIZE;
+
+      ctx.fillStyle = TILE_COLORS[t];
+      if (t === 2) {
+        // Platform — only top 8px visible
+        ctx.fillRect(x, y, w, 8);
+        ctx.fillStyle = TILE_TOP_COLORS[t];
+        ctx.fillRect(x, y, w, 3);
+      } else {
+        ctx.fillRect(x, y, w, h);
+        // Top highlight for solid
+        if (t === 1 && (r === 0 || tiles[r-1][c] !== 1)) {
+          ctx.fillStyle = TILE_TOP_COLORS[t];
+          ctx.fillRect(x, y, w, 4);
+        }
+        // Grid line
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.lineWidth = 0.5;
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+  }
+
+  // Grid overlay (subtle)
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 0.5;
+  for (let c = 0; c <= COLS; c++) {
+    ctx.beginPath(); ctx.moveTo(c*TILE_SIZE, 0); ctx.lineTo(c*TILE_SIZE, canvas.height); ctx.stroke();
+  }
+  for (let r = 0; r <= ROWS; r++) {
+    ctx.beginPath(); ctx.moveTo(0, r*TILE_SIZE); ctx.lineTo(canvas.width, r*TILE_SIZE); ctx.stroke();
+  }
+
+  // Entities
+  entities.forEach(e => {
+    const x = e.col * TILE_SIZE + TILE_SIZE/2;
+    const y = e.row * TILE_SIZE + TILE_SIZE/2;
+    ctx.font = `${TILE_SIZE * 0.65}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ENTITY_ICONS[e.type], x, y);
+  });
+
+  // Column markers
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.font = '8px DM Mono, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let c = 0; c < COLS; c += 5) {
+    ctx.fillText(c, c * TILE_SIZE + TILE_SIZE/2, 2);
+  }
+}
+
+// ── INPUT HANDLING ─────────────────────────────────────────────────────────
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 2) { setTool('erase'); }
+  isDrawing = true;
+  handleDraw(e);
+});
+canvas.addEventListener('mousemove', e => {
+  if (isDrawing) handleDraw(e);
+  updateCursor(e);
+});
+canvas.addEventListener('mouseup', () => {
+  if (isDrawing) { saveHistory(); updateStats(); }
+  isDrawing = false;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mouseleave', () => {
+  isDrawing = false;
+  document.getElementById('cursor-col').textContent = '—';
+  document.getElementById('cursor-row').textContent = '—';
+});
+
+function getCell(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    col: Math.floor((e.clientX - rect.left) * scaleX / TILE_SIZE),
+    row: Math.floor((e.clientY - rect.top) * scaleY / TILE_SIZE)
+  };
+}
+
+function handleDraw(e) {
+  const { col, row } = getCell(e);
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+
+  if (currentTool === 'erase' || e.button === 2) {
+    tiles[row][col] = 0;
+    // Also remove any entity at this cell
+    entities = entities.filter(en => !(en.col === col && en.row === row));
+    render();
+  } else if (currentTool === 'paint') {
+    if (selectedEntity) {
+      // Place entity — remove existing at same cell first
+      entities = entities.filter(en => !(en.col === col && en.row === row));
+      // Remove existing player start if placing a new one
+      if (selectedEntity === 'player') entities = entities.filter(en => en.type !== 'player');
+      entities.push({ type: selectedEntity, col, row });
+      render();
+    } else {
+      tiles[row][col] = selectedTile;
+      render();
+    }
+  } else if (currentTool === 'fill') {
+    floodFill(col, row, tiles[row][col], selectedTile);
+    render();
+  }
+}
+
+function updateCursor(e) {
+  const { col, row } = getCell(e);
+  document.getElementById('cursor-col').textContent = col;
+  document.getElementById('cursor-row').textContent = row;
+}
+
+function floodFill(col, row, from, to) {
+  if (from === to) return;
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+  if (tiles[row][col] !== from) return;
+  tiles[row][col] = to;
+  floodFill(col+1, row, from, to);
+  floodFill(col-1, row, from, to);
+  floodFill(col, row+1, from, to);
+  floodFill(col, row-1, from, to);
+}
+
+// ── TOOL & TILE SELECTION ──────────────────────────────────────────────────
+function setTool(tool) {
+  currentTool = tool;
+  if (tool !== 'paint') selectedEntity = null;
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tool-' + tool)?.classList.add('active');
+  document.querySelectorAll('.entity-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('current-tool').textContent = tool.charAt(0).toUpperCase() + tool.slice(1);
+  canvas.style.cursor = tool === 'erase' ? 'cell' : tool === 'fill' ? 'copy' : 'crosshair';
+}
+
+function selectTile(id) {
+  selectedTile = id;
+  selectedEntity = null;
+  document.querySelectorAll('.tile-swatch').forEach(s => s.classList.remove('active'));
+  document.querySelector(`[data-tile="${id}"]`).classList.add('active');
+  document.querySelectorAll('.entity-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('current-tile').textContent = TILE_NAMES[id];
+  if (currentTool !== 'fill') setTool('paint');
+}
+
+function selectEntity(type) {
+  selectedEntity = type;
+  selectedTile = 0;
+  document.querySelectorAll('.entity-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('ent-' + type)?.classList.add('active');
+  document.querySelectorAll('.tile-swatch').forEach(s => s.classList.remove('active'));
+  document.getElementById('current-tile').textContent = type;
+  setTool('paint');
+}
+
+// ── STATS ──────────────────────────────────────────────────────────────────
+function updateStats() {
+  let solidCount = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (tiles[r][c] !== 0) solidCount++;
+
+  const enemies = entities.filter(e => e.type === 'enemy').length;
+  const collectibles = entities.filter(e => e.type === 'acorn' || e.type === 'gem').length;
+  const acorns = entities.filter(e => e.type === 'acorn').length;
+  const gems = entities.filter(e => e.type === 'gem').length;
+  const maxScore = acorns * 10 + gems * 50 + 500; // +500 speed bonus
+
+  document.getElementById('stat-tiles').textContent = solidCount;
+  document.getElementById('stat-enemies').textContent = enemies;
+  document.getElementById('stat-collectibles').textContent = collectibles;
+  document.getElementById('stat-maxscore').textContent = maxScore;
+
+  // Difficulty estimate based on enemy count and hazard tiles
+  let hazards = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (tiles[r][c] === 3) hazards++;
+
+  const diffScore = Math.min(100, (enemies * 15 + hazards * 10));
+  document.getElementById('diff-bar').style.width = diffScore + '%';
+  document.getElementById('diff-label').textContent =
+    diffScore < 25 ? 'Easy' : diffScore < 50 ? 'Medium' : diffScore < 75 ? 'Hard' : 'Very Hard';
+}
+
+// ── HISTORY ────────────────────────────────────────────────────────────────
+function saveHistory() {
+  historyIndex++;
+  history = history.slice(0, historyIndex);
+  history.push({ tiles: tiles.map(r => [...r]), entities: entities.map(e => ({...e})) });
+}
+
+function undo() {
+  if (historyIndex <= 0) return;
+  historyIndex--;
+  const state = history[historyIndex];
+  tiles = state.tiles.map(r => [...r]);
+  entities = state.entities.map(e => ({...e}));
+  render(); updateStats();
+}
+
+function redo() {
+  if (historyIndex >= history.length - 1) return;
+  historyIndex++;
+  const state = history[historyIndex];
+  tiles = state.tiles.map(r => [...r]);
+  entities = state.entities.map(e => ({...e}));
+  render(); updateStats();
+}
+
+// ── ZOOM ───────────────────────────────────────────────────────────────────
+function setZoom(z) {
+  zoom = Math.max(0.25, Math.min(3, z));
+  canvas.style.width = (COLS * TILE_SIZE * zoom) + 'px';
+  canvas.style.height = (ROWS * TILE_SIZE * zoom) + 'px';
+  document.getElementById('zoom-display').textContent = Math.round(zoom * 100) + '%';
+}
+function zoomIn() { setZoom(zoom * 1.25); }
+function zoomOut() { setZoom(zoom / 1.25); }
+function fitToScreen() {
+  const area = document.getElementById('canvas-area');
+  const zx = (area.offsetWidth - 64) / (COLS * TILE_SIZE);
+  const zy = (area.offsetHeight - 64) / (ROWS * TILE_SIZE);
+  setZoom(Math.min(zx, zy));
+}
+
+// ── ACTIONS ────────────────────────────────────────────────────────────────
+function clearLevel() {
+  if (!confirm('Clear the entire level?')) return;
+  tiles = Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => r >= ROWS-2 ? 1 : 0)
+  );
+  entities = [{ type: 'player', col: 2, row: ROWS-3 }];
+  saveHistory(); render(); updateStats();
+}
+
+function regenerateAI() {
+  showMessage('✦ AI is regenerating this level based on your game settings...');
+  setTimeout(() => { loadLevel(2); showMessage('✦ Level regenerated!'); }, 1200);
+}
+
+function testLevel() {
+  showMessage('▶ Building preview... your level will open in the game preview panel.');
+}
+
+function saveLevel() {
+  const levelData = {
+    id: 2,
+    tiles: tiles,
+    entities: entities,
+    settings: {
+      parTime: parseInt(document.getElementById('par-time').value),
+      lives: parseInt(document.getElementById('lives').value),
+      music: document.getElementById('music-track').value,
+    }
+  };
+  console.log('Level saved:', JSON.stringify(levelData, null, 2));
+  showMessage('✓ Level saved! Changes will appear in your next build.');
+}
+
+function applyAI() {
+  const input = document.getElementById('ai-input').value.trim();
+  if (!input) return;
+  showMessage(`✦ Applying: "${input}"...`);
+  document.getElementById('ai-input').value = '';
+  setTimeout(() => { showMessage('✦ Done! Review the changes.'); }, 1500);
+}
+
+function applyAISuggestion(el) {
+  showMessage(`✦ Applying: "${el.textContent.replace('✦ ', '')}"...`);
+  setTimeout(() => {
+    // Simulate AI adding a platform
+    tiles[9][16] = 2; tiles[9][17] = 2; tiles[9][18] = 2;
+    entities.push({ type: 'acorn', col: 17, row: 8 });
+    saveHistory(); render(); updateStats();
+    showMessage('✦ Done! A platform and acorn were added.');
+  }, 1000);
+}
+
+function setOrientation(mode, btn) {
+  document.querySelectorAll('.orient-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  showMessage(`Orientation set to ${mode}. The level layout adjusts automatically.`);
+}
+
+function showMessage(msg) {
+  const m = document.createElement('div');
+  m.textContent = msg;
+  m.style.cssText = 'position:fixed;bottom:40px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border2);color:var(--text);padding:10px 18px;border-radius:8px;font-size:12px;z-index:999;transition:opacity 0.3s;pointer-events:none;font-family:DM Sans,sans-serif;';
+  document.body.appendChild(m);
+  setTimeout(() => { m.style.opacity='0'; setTimeout(() => m.remove(), 300); }, 2200);
+}
+
+// ── START ──────────────────────────────────────────────────────────────────
+init();
+setZoom(1);
+</script>
+</body>
+</html>

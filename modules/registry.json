@@ -1,0 +1,15 @@
+{
+  "version": "1.0",
+  "description": "Registry of reusable game modules. Status: pending=not yet built, ready=built and tested.",
+  "modules": {
+    "core-engine": { "status": "pending", "path": null, "builtInProject": null },
+    "platformer-engine": { "status": "pending", "path": null, "builtInProject": null },
+    "runner-engine": { "status": "pending", "path": null, "builtInProject": null },
+    "match3-engine": { "status": "pending", "path": null, "builtInProject": null },
+    "idle-engine": { "status": "pending", "path": null, "builtInProject": null },
+    "monetization": { "status": "pending", "path": null, "builtInProject": null },
+    "ui-components": { "status": "pending", "path": null, "builtInProject": null },
+    "scoring-system": { "status": "pending", "path": null, "builtInProject": null },
+    "device-adapter": { "status": "pending", "path": null, "builtInProject": null }
+  }
+}

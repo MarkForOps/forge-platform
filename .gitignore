@@ -1,0 +1,39 @@
+# Environment
+.env
+*.env.local
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.vite/
+
+# Game builds (large binaries — store in S3 instead)
+projects/*/builds/
+projects/*/game/ios/
+projects/*/game/android/
+
+# Prisma
+packages/database/prisma/migrations/dev.db
+
+# Keys (never commit these)
+*.p8
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/settings.json
+.idea/
+
+# Logs
+*.log
+npm-debug.log*

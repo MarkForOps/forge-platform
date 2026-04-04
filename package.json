@@ -1,0 +1,24 @@
+{
+  "name": "forge-game-platform",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "new-game": "bash scripts/new-project.sh",
+    "dev": "concurrently \"npm run api:dev\" \"npm run web:dev\"",
+    "api:dev": "cd apps/api && npm run dev",
+    "web:dev": "cd apps/web && npm run dev",
+    "db:migrate": "cd packages/database && npx prisma migrate dev",
+    "db:seed": "cd packages/database && npx prisma db seed",
+    "db:studio": "cd packages/database && npx prisma studio",
+    "test": "jest --passWithNoTests",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "engines": { "node": ">=20.0.0" },
+  "devDependencies": {
+    "concurrently": "^8.0.0",
+    "typescript": "^5.4.0",
+    "jest": "^29.0.0",
+    "ts-jest": "^29.0.0",
+    "@types/jest": "^29.0.0"
+  }
+}
