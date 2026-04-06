@@ -41,6 +41,18 @@ export const api = {
 
   // Analytics
   getAnalyticsSummary: () => client.get("/analytics/summary"),
+
+  // Level editor
+  getLevels:   (projectId: string) => client.get(`/projects/${projectId}/levels`),
+  getLevel:    (projectId: string, levelId: string) => client.get(`/projects/${projectId}/levels/${levelId}`),
+  createLevel: (projectId: string, data: { name?: string; width?: number; height?: number }) =>
+    client.post(`/projects/${projectId}/levels`, data),
+  saveLevel:   (projectId: string, levelId: string, data: { tiles: number[][]; entities: any[] }) =>
+    client.put(`/projects/${projectId}/levels/${levelId}`, data),
+  deleteLevel: (projectId: string, levelId: string) =>
+    client.delete(`/projects/${projectId}/levels/${levelId}`),
+  aiEditLevel: (projectId: string, levelId: string, instruction: string) =>
+    client.post(`/projects/${projectId}/levels/${levelId}/ai-edit`, { instruction }),
   /** Direct URL to open the game in a new tab (uses cookie auth via same origin). */
   playUrl: (projectId: string) =>
     `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/projects/${projectId}/pipeline/play`,

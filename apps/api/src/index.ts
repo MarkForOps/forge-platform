@@ -16,6 +16,8 @@ import { webhooksRouter } from "./routes/webhooks.routes";
 import { settingsRouter } from "./routes/settings.routes";
 import { scoresRouter }    from "./routes/scores.routes";
 import { analyticsRouter } from "./routes/analytics.routes";
+import { gamesRouter }     from "./routes/games.routes";
+import { levelsRouter }    from "./routes/levels.routes";
 import { errorHandler } from "./middleware/errorHandler";
 import { rateLimit } from "./middleware/rateLimit";
 
@@ -56,6 +58,8 @@ app.use("/webhooks", webhooksRouter);
 app.use("/settings", settingsRouter);
 app.use("/scores",     scoresRouter);
 app.use("/analytics",  analyticsRouter);
+app.use("/games",      gamesRouter);      // public — no auth
+app.use("/projects/:projectId/levels", levelsRouter);
 
 /** Health check — used by Railway/Render for liveness probes */
 app.get("/health", (_req, res) => res.json({ status: "ok", ts: new Date().toISOString() }));

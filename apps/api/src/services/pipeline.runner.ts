@@ -22,7 +22,7 @@ import { getEngineTemplate } from "../engines/index";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /** Reads API key from process.env, falling back to DB if env is empty. */
-async function getOpenAI(): Promise<OpenAI> {
+export async function getOpenAI(): Promise<OpenAI> {
   let apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     const setting = await prisma.setting.findUnique({ where: { key: "openai_api_key" } });
@@ -222,7 +222,15 @@ A pre-generated background image is available. In your preload() scene, load it 
   this.load.image('bg', window.FORGE_BG_URL);
 Then in create(), place it as the lowest layer:
   this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
-If FORGE_BG_URL is undefined, fall back to drawing a coloured rect as before.
+If FORGE_BG_URL is undefined or null, fall back to drawing a coloured rect as before.
+
+GAME-OVER / LEADERBOARD:
+When the game ends, call the global overlay instead of your own game-over scene:
+  window.ForgeScore.show(score);              // shows overlay with score + top-10
+  window.ForgeScore.onRestart(function(){     // called when player taps "Play Again"
+    scene.scene.restart();                    // or scene.scene.start('Game');
+  });
+Do NOT build a custom GameOver scene — use ForgeScore.show() exclusively.
 
 SCAFFOLD TO COMPLETE (fill every TODO, do NOT remove any existing code):
 ${tpl.scaffold}`,
@@ -258,30 +266,113 @@ async function stage5_Build(
   ));
 
   const forgeGlobals = `
-// ── FORGE PLATFORM GLOBALS ───────────────────────────────────
-window.FORGE_BG_URL   = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
-window.ForgeScore = (function() {
-  var API = '${API_BASE}/scores/${projectId}';
-  return {
+window.FORGE_BG_URL = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
+window.ForgeAnalytics = (function(){
+  var API = '${API_BASE}/analytics/events';
+  return { event: function(n,d){ fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:'${projectId}',event:n,data:d||{}})}).catch(function(){}); } };
+})();
+window.ForgeAnalytics.event('session_start',{ts:Date.now()});
+
+// ── FORGE SCORE + LEADERBOARD OVERLAY ────────────────────────
+(function(){
+  var SCORE_API = '${API_BASE}/scores/${projectId}';
+  var PUBLIC_URL = '${API_BASE.replace(":3000","").includes("localhost") ? `http://localhost:3000` : API_BASE}/games/${projectId}';
+
+  /* ---- overlay styles (injected once) ---- */
+  var style = document.createElement('style');
+  style.textContent = [
+    '#forge-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:9999;font-family:system-ui,sans-serif;align-items:center;justify-content:center;}',
+    '#forge-overlay.show{display:flex;}',
+    '#forge-box{background:#111827;border:1px solid #374151;border-radius:16px;padding:28px 32px;width:min(420px,92vw);color:#f9fafb;text-align:center;}',
+    '#forge-box h2{margin:0 0 4px;font-size:26px;font-weight:800;}',
+    '#forge-box .fg-score{font-size:42px;font-weight:900;color:#a78bfa;margin:8px 0 20px;}',
+    '#forge-box input{width:100%;box-sizing:border-box;background:#1f2937;border:1px solid #374151;border-radius:8px;color:#fff;padding:10px 14px;font-size:15px;margin-bottom:14px;outline:none;}',
+    '#forge-box input:focus{border-color:#7c3aed;}',
+    '#forge-box .fg-btn{display:inline-block;padding:10px 22px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;border:none;margin:4px;}',
+    '.fg-primary{background:#7c3aed;color:#fff;} .fg-primary:hover{background:#6d28d9;}',
+    '.fg-secondary{background:#1f2937;color:#9ca3af;border:1px solid #374151 !important;} .fg-secondary:hover{color:#fff;}',
+    '#forge-lb{margin-top:16px;text-align:left;max-height:220px;overflow-y:auto;}',
+    '#forge-lb h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;}',
+    '.fg-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #1f2937;font-size:13px;}',
+    '.fg-rank{width:22px;color:#4b5563;font-weight:700;} .fg-name{flex:1;} .fg-pts{color:#a78bfa;font-weight:700;}',
+    '.fg-you{background:#1e1b4b;border-radius:6px;padding:2px 6px;}',
+    '#forge-share{margin-top:14px;font-size:12px;color:#6b7280;}',
+    '#forge-share a{color:#7c3aed;text-decoration:none;} #forge-share a:hover{text-decoration:underline;}',
+  ].join('');
+  document.head.appendChild(style);
+
+  /* ---- overlay DOM ---- */
+  var overlay = document.createElement('div'); overlay.id = 'forge-overlay';
+  overlay.innerHTML = '<div id="forge-box">'
+    + '<h2 id="fg-title">Game Over</h2>'
+    + '<div class="fg-score" id="fg-score">0</div>'
+    + '<input id="fg-name" placeholder="Your name (optional)" maxlength="32"/>'
+    + '<div><button class="fg-btn fg-primary" id="fg-submit">Submit Score</button>'
+    + '<button class="fg-btn fg-secondary" id="fg-again">Play Again</button></div>'
+    + '<div id="forge-lb"><h3>Top Scores</h3><div id="fg-rows">Loading…</div></div>'
+    + '<div id="forge-share">Share this game: <a id="fg-link" href="' + PUBLIC_URL + '" target="_blank">' + PUBLIC_URL + '</a></div>'
+    + '</div>';
+  document.body.appendChild(overlay);
+
+  var submitted = false;
+
+  function loadBoard(myName) {
+    fetch(SCORE_API).then(function(r){return r.json();}).then(function(rows){
+      var html = '';
+      rows.forEach(function(r,i){
+        var you = myName && r.playerName === myName;
+        html += '<div class="fg-row' + (you?' fg-you':'') + '">'
+          + '<span class="fg-rank">' + (i+1) + '</span>'
+          + '<span class="fg-name">' + r.playerName + '</span>'
+          + '<span class="fg-pts">' + r.score.toLocaleString() + '</span>'
+          + '</div>';
+      });
+      document.getElementById('fg-rows').innerHTML = html || '<div style="color:#4b5563;font-size:13px">No scores yet — be first!</div>';
+    }).catch(function(){ document.getElementById('fg-rows').innerHTML = ''; });
+  }
+
+  document.getElementById('fg-submit').addEventListener('click', function(){
+    if (submitted) return;
+    var name = (document.getElementById('fg-name').value || 'Anonymous').trim();
+    var score = parseInt(document.getElementById('fg-score').textContent.replace(/,/g,'')) || 0;
+    submitted = true;
+    this.textContent = 'Saved!';
+    this.disabled = true;
+    window.ForgeAnalytics.event('score_submit', {score: score});
+    fetch(SCORE_API, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({playerName:name,score:score})})
+      .then(function(){ loadBoard(name); }).catch(function(){});
+  });
+
+  document.getElementById('fg-again').addEventListener('click', function(){
+    overlay.classList.remove('show');
+    if (window._forgeRestartFn) window._forgeRestartFn();
+  });
+
+  window.ForgeScore = {
+    /** Call from game-over scene: ForgeScore.show(score, title?) */
+    show: function(score, title) {
+      submitted = false;
+      document.getElementById('fg-score').textContent = (score||0).toLocaleString();
+      document.getElementById('fg-title').textContent = title || 'Game Over';
+      document.getElementById('fg-submit').textContent = 'Submit Score';
+      document.getElementById('fg-submit').disabled = false;
+      document.getElementById('fg-rows').textContent = 'Loading\u2026';
+      document.getElementById('fg-name').value = '';
+      overlay.classList.add('show');
+      loadBoard(null);
+      window.ForgeAnalytics.event('game_over', {score: score});
+    },
+    /** Legacy: submit without overlay */
     submit: function(name, score) {
-      fetch(API, { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ playerName: name, score: score }) }).catch(function(){});
+      fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({playerName:name,score:score})}).catch(function(){});
     },
     load: function(cb) {
-      fetch(API).then(function(r){ return r.json(); }).then(cb).catch(function(){});
+      fetch(SCORE_API).then(function(r){return r.json();}).then(cb).catch(function(){});
     },
+    /** Register the game's restart function so "Play Again" works */
+    onRestart: function(fn) { window._forgeRestartFn = fn; },
   };
 })();
-window.ForgeAnalytics = (function() {
-  var API = '${API_BASE}/analytics/events';
-  return {
-    event: function(name, data) {
-      fetch(API, { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ projectId:'${projectId}', event:name, data:data||{} }) }).catch(function(){});
-    },
-  };
-})();
-window.ForgeAnalytics.event('session_start', { ts: Date.now() });
 // ─────────────────────────────────────────────────────────────
 `;
 

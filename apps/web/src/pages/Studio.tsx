@@ -194,20 +194,21 @@ export function Studio() {
             </div>
 
             {phase === "complete" && (
-              <div className="mt-4 space-y-3">
+              <div className="mt-4 space-y-2">
                 <div className="flex items-center gap-2 text-green-400 text-sm font-medium">
                   <PartyPopper className="w-4 h-4" /> All stages done!
                 </div>
                 {project && (
-                  <a
-                    href={api.playUrl(project.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-green-500 hover:bg-green-400 text-black font-semibold rounded-xl text-sm transition-colors"
-                  >
-                    <Gamepad2 className="w-4 h-4" />
-                    Play Your Game
-                  </a>
+                  <>
+                    <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-green-500 hover:bg-green-400 text-black font-semibold rounded-xl text-sm transition-colors">
+                      <Gamepad2 className="w-4 h-4" /> Play Your Game
+                    </a>
+                    <Link to={`/studio/${project.id}/levels`}
+                      className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm transition-colors">
+                      <Wand2 className="w-4 h-4" /> Open Level Editor
+                    </Link>
+                  </>
                 )}
               </div>
             )}

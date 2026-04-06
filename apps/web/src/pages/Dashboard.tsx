@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Gamepad2, Clock, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw } from "lucide-react";
+import { Plus, Gamepad2, Clock, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw, Share2, Check } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -30,6 +30,14 @@ function ProjectCard({ project }: { project: Project }) {
   const isReady    = project.status === "READY" || project.status === "PUBLISHED";
   const isBuilding = project.status === "BUILDING";
   const thumbUrl   = `${API_BASE}/projects/${project.id}/pipeline/thumbnail`;
+  const [copied, setCopied] = useState(false);
+
+  const copyShare = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const url = `${window.location.origin}/play/${project.id}`;
+    navigator.clipboard.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
 
   return (
     <Card className={clsx(
@@ -83,12 +91,13 @@ function ProjectCard({ project }: { project: Project }) {
             >
               <Play className="w-3 h-3" /> Play
             </a>
-            <Link
-              to={`/studio/${project.id}`}
+            <button
+              onClick={copyShare}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg transition-colors"
             >
-              Details
-            </Link>
+              {copied ? <Check className="w-3 h-3 text-green-400" /> : <Share2 className="w-3 h-3" />}
+              {copied ? "Copied!" : "Share"}
+            </button>
           </>
         ) : (
           <Link

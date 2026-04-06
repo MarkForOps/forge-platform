@@ -75,6 +75,7 @@ model Project {
   agentLogs       AgentLog[]
   pipelineJobs    PipelineJob[]
   scoreEntries    ScoreEntry[]
+  levels          Level[]
 
   @@index([userId])
   @@index([status])
@@ -189,6 +190,26 @@ model Setting {
 // ─────────────────────────────────────────────
 // SCORE LEADERBOARD
 // ─────────────────────────────────────────────
+
+// ─────────────────────────────────────────────
+// LEVEL EDITOR
+// ─────────────────────────────────────────────
+
+model Level {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String   @default("Level 1")
+  width       Int      @default(20)
+  height      Int      @default(15)
+  tileSize    Int      @default(32)
+  tiles       Json     // 2D array of tile IDs
+  entities    Json     @default("[]") // [{type, x, y, props}]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+}
 
 model ScoreEntry {
   id          String   @id @default(cuid())

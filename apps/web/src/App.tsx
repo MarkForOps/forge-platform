@@ -7,6 +7,8 @@ import { Settings } from './pages/Settings'
 import { useAuth } from './hooks/useAuth'
 import Landing from './pages/Landing'
 import { Analytics } from './pages/Analytics'
+import { PlayPage }     from './pages/PlayPage'
+import { LevelEditor }  from './pages/LevelEditor'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth()
@@ -29,8 +31,10 @@ export default function App() {
       <Route path="/studio/:id" element={<ProtectedRoute><Studio /></ProtectedRoute>} />
       <Route path="/settings"  element={<ProtectedRoute><Settings /></ProtectedRoute>} />
       <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
-      <Route path="/" element={<Landing />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/studio/:projectId/levels" element={<ProtectedRoute><LevelEditor /></ProtectedRoute>} />
+      <Route path="/"        element={<Landing />} />
+      <Route path="/play/:id" element={<PlayPage />} />
+      <Route path="*"        element={<Navigate to="/" replace />} />
     </Routes>
   )
 }
