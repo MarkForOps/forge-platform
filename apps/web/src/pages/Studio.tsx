@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2 } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { usePipeline, STAGE_NAMES } from "../hooks/usePipeline";
+import { api } from "../lib/api";
 import type { LogEntry } from "../hooks/usePipeline";
 
 function StageIcon({ stageIdx, current }: { stageIdx: number; current: number }) {
@@ -146,8 +147,21 @@ export function Studio() {
             </div>
 
             {phase === "complete" && (
-              <div className="mt-4 flex items-center gap-2 text-green-400 text-sm font-medium">
-                <PartyPopper className="w-4 h-4" /> All stages done!
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center gap-2 text-green-400 text-sm font-medium">
+                  <PartyPopper className="w-4 h-4" /> All stages done!
+                </div>
+                {project && (
+                  <a
+                    href={api.playUrl(project.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-green-500 hover:bg-green-400 text-black font-semibold rounded-xl text-sm transition-colors"
+                  >
+                    <Gamepad2 className="w-4 h-4" />
+                    Play Your Game
+                  </a>
+                )}
               </div>
             )}
           </Card>

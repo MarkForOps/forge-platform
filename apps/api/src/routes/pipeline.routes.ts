@@ -1,4 +1,5 @@
 import { Router } from "express";
+import * as fs from "fs";
 import { requireAuth } from "../middleware/auth.middleware";
 import { PipelineService } from "../services/pipeline.service";
 import { runPipelineDirect } from "../services/pipeline.runner";
@@ -94,6 +95,37 @@ router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
   }, 2000);
 
   req.on("close", () => clearInterval(interval));
+});
+
+/** GET /projects/:id/pipeline/play — serve the built game HTML file */
+router.get("/:id/pipeline/play", requireAuth, async (req, res, next) => {
+  try {
+    const project = await prisma.project.findFirst({
+      where: { id: req.params.id, userId: req.userId! },
+      select: { gamePath: true, status: true },
+    });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+    if (!project.gamePath) return res.status(404).json({ error: "Game not built yet" });
+    if (!fs.existsSync(project.gamePath)) {
+      return res.status(404).json({ error: "Game file missing — please rebuild" });
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.sendFile(project.gamePath);
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/play-url — return the play URL for the frontend */
+router.get("/:id/pipeline/play-url", requireAuth, async (req, res, next) => {
+  try {
+    const project = await prisma.project.findFirst({
+      where: { id: req.params.id, userId: req.userId! },
+      select: { gamePath: true },
+    });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+    const ready = !!project.gamePath && fs.existsSync(project.gamePath);
+    res.json({ ready, url: ready ? `/projects/${req.params.id}/pipeline/play` : null });
+  } catch (err) { next(err); }
 });
 
 /** POST /projects/:id/publish — submit game to app stores */

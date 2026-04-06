@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Gnome Mischief Run</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
+    canvas { display: block; max-width: 100vw; max-height: 100vh; }
+  </style>
+</head>
+<body>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+  <script>
+var GAME_WIDTH = 480;
+var GAME_HEIGHT = 800;
+var GROUND_HEIGHT = 100;
+var PLAYER_SIZE = 48;
+var GRAVITY = 1000;
+var JUMP_VEL = -440;
+var SCROLL_SPEED = 220;
+var OBSTACLE_FREQ = 1800; // ms
+var COLLECTIBLE_FREQ = 2500; // ms
+var TARGET_PRANKS = 3;
+
+var COLORS = {
+    bg: "#e4f7e0",
+    bg1: "#afdfbe",
+    bg2: "#8fc97b",
+    player: "#8bb04a",
+    obstacle: "#d18363",
+    collectible: "#f7e977",
+    ground: "#9c7556",
+    font: "#534137",
+    trick: "#cd4037"
+};
+
+var gnomeTricks = [
+    {name: "No Trick", desc: ""},
+    {name: "Smoke Puff", desc: "Now you can briefly become invisible! Tap 'Trick' button."}
+];
+
+var config = {
+    type: Phaser.AUTO,
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
+    backgroundColor: COLORS.bg,
+    scene: [MainMenu, GameScene, GameOver],
+    physics: {default: "arcade", arcade: {gravity: {y: GRAVITY}, debug: false}}
+};
+
+var game = new Phaser.Game(config);
+
+function MainMenu() {
+    Phaser.Scene.call(this, {key: "MainMenu"});
+}
+MainMenu.prototype = Object.create(Phaser.Scene.prototype);
+MainMenu.prototype.constructor = MainMenu;
+MainMenu.prototype.create = function() {
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+
+    // BG rectangles (whimsical)
+    this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2-180, GAME_WIDTH, 270, Phaser.Display.Color.HexStringToColor(COLORS.bg1).color, 0.3);
+    this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2+100, GAME_WIDTH, 290, Phaser.Display.Color.HexStringToColor(COLORS.bg2).color, 0.25);
+
+    // Title
+    this.titleText = this.add.text(GAME_WIDTH/2, 190, "Gnome Mischief Run", {fontFamily: 'serif', fontWeight: 'bold', fontSize: "40px", color: COLORS.font})
+        .setOrigin(0.5);
+
+    // Cute player gnome preview
+    var gnomeY = 330;
+    drawGnome(this, GAME_WIDTH/2, gnomeY, PLAYER_SIZE);
+
+    // Instructions
+    this.add.text(GAME_WIDTH/2, 420, "Tap to JUMP – Collect Trick Scrolls", {
+        fontFamily: 'serif',
+        fontSize: '22px',
+        color: COLORS.font
+    }).setOrigin(0.5);
+    this.add.text(GAME_WIDTH/2, 460, "Prank adults to win!", {
+        fontFamily: 'serif', fontSize: '22px', color: COLORS.trick
+    }).setOrigin(0.5);
+
+    // Play button
+    var btn = this.add.rectangle(GAME_WIDTH/2, 540, 192, 64, Phaser.Display.Color.HexStringToColor(COLORS.player).color, 0.77)
+        .setStrokeStyle(3, Phaser.Display.Color.HexStringToColor(COLORS.ground).color);
+    this.add.text(GAME_WIDTH/2, 540, "START PRANKING", {fontFamily: 'serif', fontSize: '28px', color: COLORS.font})
+        .setOrigin(0.5);
+
+    btn.setInteractive();
+    btn.once("pointerdown", () => this.scene.start("GameScene"));
+    this.input.once("pointerdown", () => this.scene.start("GameScene"));
+};
+
+function GameScene() {
+    Phaser.Scene.call(this, {key: "GameScene"});
+}
+GameScene.prototype = Object.create(Phaser.Scene.prototype);
+GameScene.prototype.constructor = GameScene;
+
+// --- GAME SCENE ---
+
+GameScene.prototype.init = function() {
+    this.score = 0;
+    this.collectedTricks = 1; // Start with basic jump
+    this.pranksDone = 0;
+    this.trickActive = false;
+    this.trickTimer = 0;
+    this.prankTargets = TARGET_PRANKS;
+};
+
+GameScene.prototype.create = function() {
+    // Parallax BG colors
+    this.bg1 = this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2-180, GAME_WIDTH, 270, Phaser.Display.Color.HexStringToColor(COLORS.bg1).color, 0.34)
+        .setDepth(-2);
+    this.bg2 = this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2+100, GAME_WIDTH, 290, Phaser.Display.Color.HexStringToColor(COLORS.bg2).color, 0.31)
+        .setDepth(-1);
+
+    // Ground
+    this.ground = this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT - GROUND_HEIGHT/2, GAME_WIDTH, GROUND_HEIGHT, Phaser.Display.Color.HexStringToColor(COLORS.ground).color)
+        .setDepth(1);
+    this.physics.add.existing(this.ground, true);
+
+    // Player
+    this.player = this.add.container(110, GAME_HEIGHT - GROUND_HEIGHT - (PLAYER_SIZE/2));
+    this.drawnGnome = drawGnome(this, 0, 0, PLAYER_SIZE);
+    this.player.add(this.drawnGnome);
+    this.physics.add.existing(this.player);
+    this.player.body.setCollideWorldBounds(true);
+    this.player.body.setSize(PLAYER_SIZE*0.65, PLAYER_SIZE*0.94);
+    this.player.body.setOffset(-PLAYER_SIZE*0.325, -PLAYER_SIZE*0.47);
+
+    // Player physics
+    this.physics.add.collider(this.player, this.ground);
+
+    // Obstacles/Collectibles
+    this.obstacles = this.physics.add.group();
+    this.collectibles = this.physics.add.group();
+    this.targets = this.physics.add.group();
+
+    // Prank Targets (adults to trick)
+    this.remainingPranks = this.prankTargets;
+    this.spawnPrankTarget();
+
+    // Timers
+    this.obstacleTimer = this.time.addEvent({
+        delay: OBSTACLE_FREQ,
+        loop: true,
+        callback: this.spawnObstacle,
+        callbackScope: this
+    });
+    this.collectibleTimer = this.time.addEvent({
+        delay: COLLECTIBLE_FREQ,
+        loop: true,
+        callback: this.spawnCollectible,
+        callbackScope: this
+    });
+
+    // Input
+    this.input.on("pointerdown", this.onJump, this);
+    this.trickBtn = this.add.rectangle(GAME_WIDTH-68, GAME_HEIGHT-164, 96, 54,
+        Phaser.Display.Color.HexStringToColor(COLORS.trick).color, 0.91
+    ).setStrokeStyle(2, Phaser.Display.Color.HexStringToColor(COLORS.ground).color)
+    .setInteractive()
+    .setScrollFactor(0);
+    this.trickBtnText = this.add.text(GAME_WIDTH-68, GAME_HEIGHT-164, "TRICK", {
+      fontFamily: 'serif',
+      fontSize: '24px',
+      color: COLORS.font
+    }).setOrigin(0.5);
+
+    this.trickBtn.on('pointerdown', this.useTrick, this);
+
+    // UI
+    this.scoreText = this.add.text(18,18, '', {fontFamily:'serif', fontSize:'25px', color:COLORS.font}).setOrigin(0,0);
+    this.trickText = this.add.text(18,54, '', {fontFamily:'serif', fontSize:'22px', color:COLORS.trick}).setOrigin(0,0);
+    this.prankText = this.add.text(GAME_WIDTH-22,24, '', {fontFamily:'serif', fontSize:'26px', color:COLORS.trick}).setOrigin(1,0);
+
+    // Colliders/Overlaps
+    this.physics.add.overlap(this.player, this.obstacles, this.hitObstacle, null, this);
+    this.physics.add.overlap(this.player, this.collectibles, this.collectScroll, null, this);
+    this.physics.add.overlap(this.player, this.targets, this.prankTarget, null, this);
+
+    // Camera shake on obstacle hit
+    this.camera = this.cameras.main;
+};
+
+GameScene.prototype.update = function(time, dt) {
+    // Parallax
+    this.bg1.x -= SCROLL_SPEED * 0.05 * dt/1000;
+    this.bg2.x -= SCROLL_SPEED * 0.025 * dt/1000;
+    if(this.bg1.x < -GAME_WIDTH/2) this.bg1.x += GAME_WIDTH*1.5;
+    if(this.bg2.x < -GAME_WIDTH/2) this.bg2.x += GAME_WIDTH*2;
+
+    // Player animation (subtle bounce)
+    this.drawnGnome.list[0].y = Math.sin(time/260)*2;
+
+    // Obstacles, Collectibles, Targets
+    this.moveEntities(this.obstacles.getChildren(), dt);
+    this.moveEntities(this.collectibles.getChildren(), dt);
+    this.moveEntities(this.targets.getChildren(), dt);
+
+    // Trick (smoke invisibility)
+    if(this.trickActive) {
+        this.trickTimer -= dt;
+        this.player.setAlpha(0.33 + 0.33*Math.sin(time/90));
+        if(this.trickTimer<=0) {
+            this.trickActive = false;
+            this.player.setAlpha(1);
+        }
+    }
+
+    this.scoreText.setText("Score: " + this.score);
+    this.trickText.setText(
+        "Trick: "+gnomeTricks[this.collectedTricks-1].name
+    );
+    this.prankText.setText("Pranks: "+this.pranksDone+" / "+this.prankTargets);
+};
+
+GameScene.prototype.moveEntities = function(entities, dt) {
+    for(var i=0; i<entities.length; i++) {
+        var ent = entities[i];
+        ent.x -= SCROLL_SPEED * dt/1000;
+        if(ent.x < -100) ent.destroy();
+        if(ent.type==="pranktarget" && Math.abs(ent.x-this.player.x)<90 && !ent.dodged){
+            // Target notices if not stealthed!
+            if(!this.trickActive) {
+                ent.dodged = true;
+            }
+        }
+    }
+};
+
+GameScene.prototype.spawnObstacle = function() {
+    var rand = Phaser.Math.Between(0,1);
+    var y;
+    var h;
+    var type;
+    if(rand==0) {
+        // gnome-eating animal (low, moves, bunny!)
+        y = GAME_HEIGHT - GROUND_HEIGHT - Phaser.Math.Between(38,62);
+        h = 40;
+        type = "bunny";
+        var obs = this.add.container(GAME_WIDTH+44, y);
+        // body
+        obs.add(this.add.circle(0,0,26,COLORS.obstacle).setStrokeStyle(2,COLORS.ground));
+        // ears
+        obs.add(this.add.ellipse(-13,-29,17,26,COLORS.obstacle).setStrokeStyle(1.5,COLORS.ground));
+        obs.add(this.add.ellipse(+13,-29,17,26,COLORS.obstacle).setStrokeStyle(1.5,COLORS.ground));
+        // eyes
+        obs.add(this.add.circle(-8,0,3,"#fff"));
+        obs.add(this.add.circle(8,0,3,"#fff"));
+        // mouth
+        obs.add(this.add.ellipse(0,8,15,7,"#fff"));
+        this.physics.add.existing(obs);
+        obs.body.setSize(42, 48);
+        obs.body.setOffset(-21,-32);
+        obs.body.setImmovable(true);
+        obs.type = "obstacle";
+        this.obstacles.add(obs);
+    } else {
+        // child - jumps (higher)
+        y = GAME_HEIGHT - GROUND_HEIGHT - Phaser.Math.Between(120,177);
+        h = 67;
+        type = "child";
+        var obs = this.add.container(GAME_WIDTH+48, y);
+        obs.add(this.add.rectangle(0,0,36,h,COLORS.obstacle).setStrokeStyle(2,COLORS.ground));
+        // round head
+        obs.add(this.add.circle(0,-h/2-22,22,COLORS.obstacle).setStrokeStyle(2,COLORS.ground));
+        // feet
+        obs.add(this.add.ellipse(-10, h/2-8,17,7,COLORS.ground));
+        obs.add(this.add.ellipse(+10,h/2-8,17,7,COLORS.ground));
+        // face
+        obs.add(this.add.circle(-7,-h/2-27,2,"#fff"));
+        obs.add(this.add.circle(7,-h/2-27,2,"#fff"));
+        obs.bodyHeight = h;
+        this.physics.add.existing(obs);
+        obs.body.setSize(36, h);
+        obs.body.setOffset(-18, -h/2);
+        obs.body.setImmovable(true);
+        obs.type = "obstacle";
+        this.obstacles.add(obs);
+    }
+};
+
+GameScene.prototype.spawnCollectible = function() {
+    var y = GAME_HEIGHT - GROUND_HEIGHT - Phaser.Math.Between(70,220);
+    var coll = this.add.container(GAME_WIDTH+30, y);
+    coll.add(this.add.rectangle(0,0,27,34, COLORS.collectible).setStrokeStyle(2, "#fff"));
+
+    // fake scroll curl
+    coll.add(this.add.rectangle(-7,-8,11,9, "#fff",0.26));
+    coll.add(this.add.ellipse(7,11,19,8, "#fff",0.33));
+    // glowing outline
+    coll.add(this.add.rectangle(0,0,33,40, COLORS.collectible,0.18));
+
+    this.physics.add.existing(coll);
+    coll.body.setSize(27,34);
+    coll.body.setOffset(-13, -17);
+    coll.type = "collectible";
+    this.collectibles.add(coll);
+};
+
+GameScene.prototype.spawnPrankTarget = function() {
+    // Sprites: tall, sleepy adult human, walks and can be pranked
+    var y = GAME_HEIGHT - GROUND_HEIGHT - 108;
+    var t = this.add.container(GAME_WIDTH+90, y);
+    // legs
+    t.add(this.add.rectangle(-12,64,10,58,COLORS.ground));
+    t.add(this.add.rectangle(12,64,10,58,COLORS.ground));
+    // body
+    t.add(this.add.rectangle(0,22,38,80,COLORS.trick));
+    // head
+    t.add(this.add.circle(0,-34,28,COLORS.font));
+    // face (simple)
+    t.add(this.add.circle(-10,-37,4,"#fff"));
+    t.add(this.add.circle(10,-37,4,"#fff"));
+    t.add(this.add.rectangle(0,-24,16,3,"#fff",0.5)); // mouth
+    // zzz (sleepy)
+    t.zText = this.add.text(21,-68,"Zz",{fontFamily:"monospace",fontSize:"16px",color:"#fff"});
+    t.add(t.zText);
+    t.type = "pranktarget";
+    t.dodged = false;
+    this.physics.add.existing(t);
+    t.body.setSize(32,110);
+    t.body.setOffset(-16,-40);
+    this.targets.add(t);
+};
+
+GameScene.prototype.onJump = function(pointer) {
+    if(this.player.body.touching.down) {
+        this.player.body.setVelocityY(JUMP_VEL);
+    }
+};
+
+GameScene.prototype.hitObstacle = function(player, obs) {
+    if(this.trickActive) return; // Invisibility "trick" avoids obstacle
+    this.cameras.main.shake(200, 0.006);
+    this.sound && this.sound.play("sfx_fail");
+    this.scene.start("GameOver", {score:this.score, tricks:this.collectedTricks-1, pranks:this.pranksDone, maxpranks:this.prankTargets});
+};
+
+GameScene.prototype.collectScroll = function(player, scroll) {
+    scroll.destroy();
+    if(this.collectedTricks<gnomeTricks.length) {
+        this.collectedTricks += 1;
+        this.score += 80;
+    } else {
+        this.score += 25;
+    }
+};
+
+GameScene.prototype.prankTarget = function(player, t) {
+    if(this.trickActive || t.dodged) return; // Can't prank while hidden (stealth)
+    // Pranking action
+    this.score += 150;
+    this.pranksDone += 1;
+    t.dodged = true;
+    this.tweens.add({
+        targets: t,
+        duration: 840,
+        y: t.y-60,
+        alpha: 0,
+        x: t.x+10,
+        onComplete: () => t.destroy()
+    });
+    // Celebrate!
+    var pop = this.add.text(t.x, t.y-38, "Prank!", {fontFamily:"serif",fontSize:"22px",color:COLORS.trick}).setOrigin(0.5);
+    this.tweens.add({
+        targets: pop,
+        duration: 780,
+        y: pop.y-22,
+        alpha: 0.2,
+        onComplete: () => pop.destroy()
+    });
+
+    if(this.pranksDone>=this.prankTargets) {
+        this.scene.start("GameOver", {score:this.score, tricks:this.collectedTricks-1, pranks:this.pranksDone, win:true, maxpranks:this.prankTargets});
+    }
+    else
+        this.time.delayedCall(Phaser.Math.Between(1200,2300), this.spawnPrankTarget,[],this);
+};
+
+GameScene.prototype.useTrick = function() {
+    if(this.collectedTricks>=2 && !this.trickActive) {
+        // Smoke "stealth" trick (unlocked)
+        this.trickActive = true;
+        this.trickTimer = 1150;
+        // Smoke cloud
+        var smoke = this.add.circle(this.player.x+Phaser.Math.Between(-8,18), this.player.y+18, 32, "#fff", 0.65);
+        this.tweens.add({
+            targets: smoke,
+            scale: 1.7,
+            alpha: 0,
+            duration: 1200,
+            onComplete: ()=>smoke.destroy()
+        });
+        this.sound && this.sound.play("sfx_trick");
+    }
+};
+
+
+// --- GAMEOVER ---
+
+function GameOver() {
+    Phaser.Scene.call(this, {key:"GameOver"});
+}
+GameOver.prototype = Object.create(Phaser.Scene.prototype);
+GameOver.prototype.constructor = GameOver;
+GameOver.prototype.init = function(data) {
+    this.finalScore = data.score || 0;
+    this.finalTricks = data.tricks || 0;
+    this.finalPranks = data.pranks || 0;
+    this.maxPranks = data.maxpranks||TARGET_PRANKS;
+    this.win = !!data.win;
+};
+GameOver.prototype.create = function() {
+    this.cameras.main.setBackgroundColor(COLORS.bg);
+
+    // Bg
+    this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2-180, GAME_WIDTH, 270, Phaser.Display.Color.HexStringToColor(COLORS.bg1).color, 0.23);
+    this.add.rectangle(GAME_WIDTH/2, GAME_HEIGHT/2+100, GAME_WIDTH, 290, Phaser.Display.Color.HexStringToColor(COLORS.bg2).color, 0.24);
+
+    this.add.text(GAME_WIDTH/2, 142, this.win ? "Level Complete!" : "Gnome Squished!", {
+        fontFamily:'serif', fontWeight: "bold",
+        fontSize: "37px", color:COLORS.trick
+    }).setOrigin(0.5);
+
+    var gnomex = GAME_WIDTH/2, gnomey = 265;
+    drawGnome(this, gnomex, gnomey, PLAYER_SIZE);
+
+    this.add.text(GAME_WIDTH/2, 329, "Score: "+this.finalScore, {
+        fontFamily:'serif', fontSize:'27px', color:COLORS.font
+    }).setOrigin(0.5);
+
+    this.add.text(GAME_WIDTH/2, 372, 
+        "Tricks Learned: " + this.finalTricks, 
+        {fontFamily:'serif', fontSize:'25px', color:COLORS.trick}
+    ).setOrigin(0.5);
+
+    this.add.text(GAME_WIDTH/2, 415, 
+        "Adults Pranked: "+this.finalPranks+"/"+this.maxPranks,
+        {fontFamily:'serif', fontSize:'25px', color:COLORS.trick}
+    ).setOrigin(0.5);
+
+    if(this.win) {
+        this.add.text(GAME_WIDTH/2, 470, 
+            "You completed\nthe mischief mission!", 
+            {fontFamily:'serif', fontSize:'25px', color:COLORS.font, align:"center"}
+        ).setOrigin(0.5);
+    }
+    else {
+        this.add.text(GAME_WIDTH/2, 470, 
+            "Tap to try again!", 
+            {fontFamily:'serif', fontSize:'26px', color:COLORS.trick}
+        ).setOrigin(0.5);
+    }
+
+    var btn = this.add.rectangle(GAME_WIDTH/2, 555, 171, 59, Phaser.Display.Color.HexStringToColor(COLORS.player).color, 0.75)
+        .setStrokeStyle(3, Phaser.Display.Color.HexStringToColor(COLORS.ground).color);
+
+    this.add.text(GAME_WIDTH/2, 555, "RESTART", {fontFamily:'serif', fontSize:'26px', color:COLORS.font}).setOrigin(0.5);
+
+    btn.setInteractive();
+    btn.once("pointerdown", ()=>this.scene.start("GameScene"));
+    this.input.once("pointerdown", ()=>this.scene.start("GameScene"));
+};
+
+// --- Util: Draw Gnome ---
+function drawGnome(scene, x, y, sz) {
+    var cont = scene.add.container(x, y);
+    // Feet
+    cont.add(scene.add.ellipse(-sz*0.19, sz*0.61, 20,15, COLORS.ground, 1));
+    cont.add(scene.add.ellipse(sz*0.19, sz*0.61, 20,15, COLORS.ground, 1));
+    // Body
+    cont.add(scene.add.ellipse(0, sz*0.25, sz*0.68, sz*0.97, COLORS.player, 1).setStrokeStyle(2.7, COLORS.ground));
+    // Head
+    cont.add(scene.add.circle(0, -sz*0.18, sz*0.38, "#fff", 1).setStrokeStyle(2.4, COLORS.ground));
+    // Eyes
+    cont.add(scene.add.circle(-sz*0.13, -sz*0.20, sz*0.055, COLORS.ground));
+    cont.add(scene.add.circle(sz*0.13, -sz*0.20, sz*0.055, COLORS.ground));
+    // Smile
+    cont.add(scene.add.ellipse(0, -sz*0.07, sz*0.15, sz*0.03, COLORS.ground, 0.72));
+    // Hat (red cone w/ yellow tip)
+    cont.add(scene.add.triangle(0, -sz*0.43, 0,0, -sz*0.23,-sz*0.35, +sz*0.23,-sz*0.35, COLORS.trick));
+    cont.add(scene.add.circle(0, -sz*0.47, sz*0.055, COLORS.collectible));
+    return cont;
+}
+  </script>
+</body>
+</html>
