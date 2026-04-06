@@ -7,8 +7,8 @@ import * as fs from "fs";
 
 vi.mock("../lib/prisma", () => ({
   prisma: {
-    project:    { findUnique: vi.fn() },
-    scoreEntry: { findMany:   vi.fn() },
+    project:    { findFirst: vi.fn() },
+    scoreEntry: { findMany:  vi.fn() },
   },
 }));
 
@@ -25,11 +25,14 @@ const mockProject = prisma.project as any;
 const mockScore   = prisma.scoreEntry as any;
 const mockExists  = fs.existsSync as unknown as ReturnType<typeof vi.fn>;
 
+// Helper — all routes use findFirst (supports slug OR id lookup)
+const mockFindFirst = (val: any) => mockProject.findFirst.mockResolvedValue(val);
+
 beforeEach(() => vi.clearAllMocks());
 
 describe("GET /games/:id/meta", () => {
   it("returns game metadata with top scores", async () => {
-    mockProject.findUnique.mockResolvedValue({
+    mockFindFirst({
       id: "g1", title: "Neon Runner", description: "A fast-paced runner",
       status: "READY", createdAt: new Date(),
     });
@@ -46,15 +49,13 @@ describe("GET /games/:id/meta", () => {
   });
 
   it("returns 404 for non-existent game", async () => {
-    mockProject.findUnique.mockResolvedValue(null);
+    mockFindFirst(null);
     const res = await request(app).get("/games/nonexistent/meta");
     expect(res.status).toBe(404);
   });
 
   it("returns 404 for PENDING (not yet built) game", async () => {
-    mockProject.findUnique.mockResolvedValue({
-      id: "g2", title: "Building...", status: "PENDING",
-    });
+    mockFindFirst({ id: "g2", title: "Building...", status: "PENDING" });
     const res = await request(app).get("/games/g2/meta");
     expect(res.status).toBe(404);
   });
@@ -62,11 +63,7 @@ describe("GET /games/:id/meta", () => {
 
 describe("GET /games/:id", () => {
   it("reaches the sendFile branch for a READY game (sendFile fails in test env, not with our 404 HTML)", async () => {
-    mockProject.findUnique.mockResolvedValue({
-      gamePath: "/fake/path/game.html",
-      status:   "READY",
-      title:    "My Game",
-    });
+    mockFindFirst({ gamePath: "/fake/path/game.html", status: "READY", title: "My Game" });
     mockExists.mockReturnValue(true);
 
     const res = await request(app).get("/games/g1");
@@ -77,18 +74,14 @@ describe("GET /games/:id", () => {
   });
 
   it("returns 404 HTML when project has no gamePath", async () => {
-    mockProject.findUnique.mockResolvedValue({
-      gamePath: null, status: "BUILDING", title: "Building",
-    });
+    mockFindFirst({ gamePath: null, status: "BUILDING", title: "Building" });
     const res = await request(app).get("/games/g1");
     expect(res.status).toBe(404);
     expect(res.text).toContain("Game not found");
   });
 
   it("returns 404 when file is missing from disk", async () => {
-    mockProject.findUnique.mockResolvedValue({
-      gamePath: "/fake/path/game.html", status: "READY", title: "My Game",
-    });
+    mockFindFirst({ gamePath: "/fake/path/game.html", status: "READY", title: "My Game" });
     mockExists.mockReturnValue(false);
 
     const res = await request(app).get("/games/g1");

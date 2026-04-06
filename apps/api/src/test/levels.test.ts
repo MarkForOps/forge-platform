@@ -4,11 +4,12 @@ import request from "supertest";
 vi.mock("../lib/prisma", () => ({
   prisma: {
     level: {
-      findMany:  vi.fn(),
+      findMany:   vi.fn(),
       findUnique: vi.fn(),
-      create:    vi.fn(),
-      update:    vi.fn(),
-      delete:    vi.fn(),
+      count:      vi.fn(),
+      create:     vi.fn(),
+      update:     vi.fn(),
+      delete:     vi.fn(),
     },
   },
 }));
@@ -56,6 +57,7 @@ describe("GET /projects/:projectId/levels", () => {
 
 describe("POST /projects/:projectId/levels", () => {
   it("creates a blank level with default grid", async () => {
+    mockLv.count.mockResolvedValue(0);
     mockLv.create.mockResolvedValue(fakeLevel);
 
     const res = await request(app)

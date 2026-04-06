@@ -108,7 +108,12 @@ router.put("/:id/scoring", requireAuth, async (req, res, next) => {
   try {
     const { scoringConfig } = req.body;
     if (!scoringConfig) return res.status(400).json({ error: "scoringConfig required" });
-    // Use raw update to avoid stale-client type errors on new columns
+    // Verify ownership before updating
+    const owned = await (prisma.project.findFirst as any)({
+      where: { id: param(req, "id"), userId: req.userId! },
+      select: { id: true },
+    });
+    if (!owned) return res.status(404).json({ error: "Not found" });
     await (prisma.project.update as any)({
       where: { id: param(req, "id") },
       data: { scoringConfig },

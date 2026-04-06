@@ -759,10 +759,12 @@ function PublishContentButton({ projectId }: { projectId: string }) {
 
 function ExistingProjectStudio({ id }: { id: string }) {
   const { project, isLoading } = useProject(id);
-  const [rebuilding, setRebuilding]   = useState(false);
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft]     = useState("");
-  const [rightTab, setRightTab]         = useState<"assets" | "platforms" | "scoring" | "splash">("assets");
+  const [rebuilding, setRebuilding]         = useState(false);
+  const [editingTitle, setEditingTitle]     = useState(false);
+  const [titleDraft, setTitleDraft]         = useState("");
+  const [editingDesc, setEditingDesc]       = useState(false);
+  const [descDraft, setDescDraft]           = useState("");
+  const [rightTab, setRightTab]             = useState<"assets" | "platforms" | "scoring" | "splash">("assets");
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -839,13 +841,41 @@ function ExistingProjectStudio({ id }: { id: string }) {
                 </button>
               )}
             </div>
+            {/* Description inline edit */}
+            <div className="mt-1.5 group/desc flex items-start gap-1">
+              {editingDesc ? (
+                <textarea
+                  autoFocus
+                  rows={2}
+                  value={descDraft}
+                  onChange={e => setDescDraft(e.target.value)}
+                  onBlur={async () => {
+                    setEditingDesc(false);
+                    if (descDraft.trim() && descDraft !== project.description)
+                      await api.updateProject(project.id, { description: descDraft.trim() });
+                  }}
+                  onKeyDown={e => { if (e.key === "Escape") setEditingDesc(false); }}
+                  className="bg-gray-800 border border-gray-700 rounded-lg px-2 py-1 text-xs text-gray-300 outline-none focus:border-violet-500 w-full resize-none"
+                />
+              ) : (
+                <button
+                  onClick={() => { setDescDraft(project.description); setEditingDesc(true); }}
+                  className="text-gray-500 text-xs line-clamp-2 hover:text-gray-300 transition-colors text-left"
+                  title="Click to edit description"
+                >
+                  {project.description}
+                  <span className="ml-1 opacity-0 group-hover/desc:opacity-100 text-gray-600 text-xs transition-opacity">✏</span>
+                </button>
+              )}
+            </div>
           </div>
           <Link to="/dashboard"><Button variant="secondary" size="sm">← Dashboard</Button></Link>
         </div>
 
         {isFailed && (
           <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 mb-6 text-sm text-red-400 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" /> Build failed — use Retry Build to try again.
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            Build failed{currentStage > 0 ? ` at stage ${currentStage} (${STAGE_NAMES[currentStage - 1] ?? "Unknown"})` : ""} — use Retry Build to try again.
           </div>
         )}
 
