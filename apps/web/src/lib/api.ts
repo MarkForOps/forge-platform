@@ -109,6 +109,15 @@ export const api = {
   getStoreStatus: (projectId: string) =>
     client.get(`/projects/${projectId}/store/status`),
 
+  // Native export — Capacitor scaffold ZIP (Spec 26)
+  getExportStatus: (projectId: string) =>
+    client.get<{ ready: boolean }>(`/projects/${projectId}/export/status`),
+  /** Direct download URL — opens as file download in a new tab. */
+  nativeExportUrl: (projectId: string) => {
+    const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
+    return `${base}/projects/${projectId}/export/native`;
+  },
+
   // Splash image
   uploadSplashImage: (projectId: string, file: File) => {
     const form = new FormData();

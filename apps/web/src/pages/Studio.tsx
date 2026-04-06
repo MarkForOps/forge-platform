@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2 } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -382,11 +382,84 @@ const PLATFORM_STEPS: Record<string, { icon: string; label: string; steps: { don
   },
 };
 
-function PlatformPreparation({ platforms }: { platforms: string[] }) {
+function PlatformPreparation({ platforms, projectId }: { platforms: string[]; projectId: string }) {
   const active = platforms.length ? platforms : ["web"];
+  const [exportReady, setExportReady] = useState<boolean | null>(null);
+  const [downloading,  setDownloading]  = useState(false);
+
+  useEffect(() => {
+    api.getExportStatus(projectId)
+      .then(r => setExportReady(r.data?.ready ?? false))
+      .catch(() => setExportReady(false));
+  }, [projectId]);
+
+  const handleDownload = () => {
+    setDownloading(true);
+    // Opens the authenticated download URL — browser sends session cookie automatically.
+    const a = document.createElement("a");
+    a.href = api.nativeExportUrl(projectId);
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => setDownloading(false), 2000);
+  };
+
+  const hasNative = active.includes("android") || active.includes("ios");
+
   return (
     <div>
       <h2 className="text-sm font-semibold text-gray-300 mb-3">Platform Preparation</h2>
+
+      {/* ── Capacitor export card (Android + iOS) ── */}
+      {hasNative && (
+        <div className="border border-violet-500/30 bg-violet-500/5 rounded-xl p-4 mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-base">📦</span>
+            <span className="text-sm font-semibold text-violet-300">Native App Package</span>
+            <span className="ml-auto text-xs text-gray-500 bg-gray-800 px-2 py-0.5 rounded-full">Capacitor 6</span>
+          </div>
+          <p className="text-xs text-gray-400 mb-3 leading-relaxed">
+            Download a pre-configured Capacitor project containing your built game.
+            Run <code className="bg-gray-800 px-1 rounded text-violet-300">npm install</code> locally,
+            then open in Android Studio or Xcode to sign and submit.
+          </p>
+
+          {exportReady === null && (
+            <p className="text-xs text-gray-500">Checking build status…</p>
+          )}
+          {exportReady === false && (
+            <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+              ⚠ Build the game first — hit <strong>Rebuild</strong> in the header, then come back here.
+            </p>
+          )}
+          {exportReady === true && (
+            <button
+              onClick={handleDownload}
+              disabled={downloading}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white text-sm font-medium transition-colors w-full justify-center"
+            >
+              {downloading
+                ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparing download…</>
+                : <><Download className="w-4 h-4" /> Download Native App Package (.zip)</>}
+            </button>
+          )}
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {[
+              { icon: "📱", label: "Android", detail: "Android Studio → Generate Signed AAB" },
+              { icon: "🍎", label: "iOS", detail: "Xcode → Archive → App Store Connect" },
+            ].map(p => (
+              <div key={p.label} className="bg-gray-800/50 rounded-lg p-2.5">
+                <div className="text-xs font-medium text-gray-300 mb-0.5">{p.icon} {p.label}</div>
+                <div className="text-[10px] text-gray-500 leading-tight">{p.detail}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Per-platform checklist ── */}
       <div className="flex flex-col gap-3">
         {active.map(p => {
           const cfg = PLATFORM_STEPS[p];
@@ -852,7 +925,10 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
             {rightTab === "assets"    && <AssetsManager projectId={project.id} />}
             {rightTab === "platforms" && (
-              <PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} />
+              <PlatformPreparation
+                platforms={(project as any).targetPlatforms ?? ["web"]}
+                projectId={project.id}
+              />
             )}
             {rightTab === "splash"    && <SplashEditor projectId={project.id} gameTitle={project.title} />}
             {rightTab === "scoring"   && <ScoringDesigner projectId={project.id} />}
