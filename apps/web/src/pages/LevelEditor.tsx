@@ -104,15 +104,21 @@ export function LevelEditor() {
     setHistory([]);
   };
 
+  const [aiError, setAiError] = useState<string | null>(null);
+
   const runAI = async () => {
     if (!level || !aiInput.trim() || !projectId) return;
     pushHistory();
     setAiLoading(true);
+    setAiError(null);
     try {
       const r = await api.aiEditLevel(projectId, level.id, aiInput.trim());
       setLevel(r.data);
       setAiInput("");
-    } catch { alert("AI edit failed — try a simpler instruction."); }
+    } catch (err: any) {
+      const msg = err?.response?.data?.error ?? err?.message ?? "AI edit failed";
+      setAiError(msg);
+    }
     setAiLoading(false);
   };
 
@@ -127,11 +133,17 @@ export function LevelEditor() {
             <span className="text-gray-600 text-sm">{level?.name}</span>
           </div>
           <div className="flex items-center gap-2">
-            {/* Live indicator — saved levels are fetched by the game at runtime */}
-            <span className="hidden sm:flex items-center gap-1 text-xs text-green-400 bg-green-500/10 px-2 py-1 rounded-lg border border-green-500/20">
+            {/* Live level count — game fetches these at runtime */}
+            <span className="hidden sm:flex items-center gap-1.5 text-xs text-green-400 bg-green-500/10 px-2 py-1 rounded-lg border border-green-500/20">
               <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse" />
-              Saves go live instantly
+              {levels.length} level{levels.length !== 1 ? "s" : ""} → live in game
             </span>
+            {/* Open game in new tab to verify levels */}
+            <a href={`${import.meta.env.VITE_API_URL || "http://localhost:3000"}/games/${projectId}`}
+              target="_blank" rel="noopener noreferrer"
+              className="hidden sm:flex items-center gap-1 text-xs text-violet-400 hover:text-violet-300 px-2 py-1 rounded-lg border border-violet-500/20 bg-violet-500/5 transition-colors">
+              ▶ Preview game
+            </a>
             <button onClick={undo} disabled={!history.length} className="p-1.5 text-gray-500 hover:text-gray-200 disabled:opacity-30"><RotateCcw className="w-4 h-4" /></button>
             <button onClick={save} disabled={saving || !level} className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
               {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />} Save
@@ -188,19 +200,30 @@ export function LevelEditor() {
         </div>
 
         {/* AI bar */}
-        <div className="flex items-center gap-3 px-4 py-2.5 border-t border-gray-800 bg-gray-900 flex-shrink-0">
-          <Wand2 className="w-4 h-4 text-violet-400 flex-shrink-0" />
-          <input
-            value={aiInput}
-            onChange={e => setAiInput(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && runAI()}
-            placeholder='AI instruction: e.g. "fill the bottom row with ground tiles" or "add a coin path above the platforms"'
-            className="flex-1 bg-transparent text-sm text-gray-200 placeholder-gray-600 outline-none"
-          />
-          <button onClick={runAI} disabled={!aiInput.trim() || aiLoading || !level}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors flex-shrink-0">
-            {aiLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : "Run AI"}
-          </button>
+        <div className="border-t border-gray-800 bg-gray-900 flex-shrink-0">
+          <div className="flex items-center gap-3 px-4 py-2.5">
+            <Wand2 className="w-4 h-4 text-violet-400 flex-shrink-0" />
+            <input
+              value={aiInput}
+              onChange={e => { setAiInput(e.target.value); setAiError(null); }}
+              onKeyDown={e => e.key === "Enter" && runAI()}
+              placeholder='e.g. "add a platform staircase on the right" or "place 5 coins above the ground"'
+              className="flex-1 bg-transparent text-sm text-gray-200 placeholder-gray-600 outline-none"
+            />
+            <button onClick={runAI} disabled={!aiInput.trim() || aiLoading || !level}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors flex-shrink-0">
+              {aiLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : "Run AI"}
+            </button>
+          </div>
+          {aiError && (
+            <div className="mx-4 mb-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-400 flex items-start gap-2">
+              <span className="flex-shrink-0">⚠</span>
+              <span>{aiError}</span>
+              {aiError.includes("ANTHROPIC_API_KEY") && (
+                <span className="text-gray-500 ml-1">— add it to your <code className="bg-gray-800 px-1 rounded">.env</code> file then restart the API.</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </AppShell>

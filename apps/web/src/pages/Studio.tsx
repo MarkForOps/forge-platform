@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -48,6 +48,186 @@ export function Studio() {
 
   // ── New game mode (/studio) ────────────────────────────────────────────────
   return <NewGameStudio />;
+}
+
+// ── Game Preview ──────────────────────────────────────────────────────────────
+function GamePreview({ projectId }: { projectId: string }) {
+  const [show, setShow]     = useState(false);
+  const [size, setSize]     = useState<"mobile" | "desktop">("mobile");
+  const gameUrl = `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/games/${projectId}`;
+
+  return (
+    <div className="border border-gray-800 rounded-2xl overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-3 bg-gray-900/60">
+        <h2 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+          <Eye className="w-4 h-4 text-violet-400" /> Game Preview
+        </h2>
+        <div className="flex items-center gap-2">
+          {show && (
+            <>
+              <button onClick={() => setSize("mobile")} title="Mobile"
+                className={`p-1.5 rounded-lg transition-colors ${size === "mobile" ? "bg-violet-600 text-white" : "text-gray-500 hover:text-gray-300"}`}>
+                <Smartphone className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => setSize("desktop")} title="Desktop"
+                className={`p-1.5 rounded-lg transition-colors ${size === "desktop" ? "bg-violet-600 text-white" : "text-gray-500 hover:text-gray-300"}`}>
+                <Monitor className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          <button onClick={() => setShow(s => !s)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg transition-colors">
+            {show ? <><EyeOff className="w-3 h-3" /> Hide</> : <><Eye className="w-3 h-3" /> Show preview</>}
+          </button>
+          <a href={gameUrl} target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-xs font-semibold rounded-lg transition-colors">
+            <Gamepad2 className="w-3 h-3" /> Full screen
+          </a>
+        </div>
+      </div>
+      {show && (
+        <div className={`bg-black flex items-center justify-center transition-all ${size === "mobile" ? "h-[600px]" : "h-[500px]"}`}>
+          <iframe
+            key={gameUrl}
+            src={gameUrl}
+            title="Game Preview"
+            className={`border-0 bg-black ${size === "mobile" ? "w-[360px] h-[560px]" : "w-full h-full"}`}
+            sandbox="allow-scripts allow-same-origin"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Assets Manager ────────────────────────────────────────────────────────────
+function AssetSlot({ label, type, projectId, onUploaded }: {
+  label: string; type: "character" | "background"; projectId: string; onUploaded: () => void;
+}) {
+  const [preview, setPreview]   = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dirty, setDirty]       = useState(false);
+  const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
+  const currentUrl = `${base}/projects/${projectId}/pipeline/${type === "background" ? "background" : "user-art"}`;
+
+  const handleFile = async (file: File) => {
+    setPreview(URL.createObjectURL(file));
+    setUploading(true);
+    try {
+      await api.uploadAsset(projectId, type, file);
+      setDirty(true);
+      onUploaded();
+    } catch { alert("Upload failed — check file size (max 10 MB)"); setPreview(null); }
+    setUploading(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs font-medium text-gray-400">{label}</p>
+      <label className="relative cursor-pointer group" onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
+        onDragOver={e => e.preventDefault()}>
+        <div className="w-full h-28 rounded-xl border border-gray-700 bg-gray-900 overflow-hidden flex items-center justify-center group-hover:border-violet-500/60 transition-colors">
+          {preview ? (
+            <img src={preview} alt={label} className="w-full h-full object-cover" />
+          ) : (
+            <img src={currentUrl} alt={label} className="w-full h-full object-cover"
+              onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+          )}
+          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 rounded-xl">
+            {uploading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <><Upload className="w-4 h-4 text-white" /><span className="text-white text-xs">Replace</span></>}
+          </div>
+        </div>
+        <input type="file" accept="image/*" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+      </label>
+      {dirty && <p className="text-[10px] text-amber-400 flex items-center gap-1">⚠ Rebuild needed to apply</p>}
+    </div>
+  );
+}
+
+function AssetsManager({ projectId }: { projectId: string }) {
+  const [rebuildNeeded, setRebuildNeeded] = useState(false);
+  return (
+    <div>
+      <h2 className="text-sm font-semibold text-gray-300 mb-3 flex items-center gap-2">
+        <ImageIcon className="w-4 h-4 text-violet-400" /> Art Assets
+        <span className="text-xs text-gray-600 font-normal">(drag & drop or click to replace)</span>
+      </h2>
+      <div className="grid grid-cols-2 gap-4">
+        <AssetSlot label="Character / Sprite" type="character" projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
+        <AssetSlot label="Background Scene"   type="background" projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
+      </div>
+      {rebuildNeeded && (
+        <p className="mt-3 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+          ⚠ You uploaded new art — use <strong>Rebuild from scratch</strong> (in the Pipeline panel) to apply it to your game.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ── Platform Preparation ──────────────────────────────────────────────────────
+const PLATFORM_STEPS: Record<string, { icon: string; label: string; steps: { done: boolean; text: string }[] }> = {
+  web: {
+    icon: "🌐", label: "Web",
+    steps: [
+      { done: true,  text: "Game HTML generated — ready to share" },
+      { done: true,  text: "Play link works on any browser" },
+      { done: false, text: "Optional: set a custom domain in Vercel" },
+    ],
+  },
+  android: {
+    icon: "📱", label: "Android",
+    steps: [
+      { done: false, text: "Create a Google Play Console account ($25 one-time)" },
+      { done: false, text: "Add GOOGLE_PLAY_PACKAGE_NAME to Railway env vars" },
+      { done: false, text: "Upload a Google service-account JSON key for automated publishing" },
+      { done: false, text: "Run: Deploy → Android build pipeline (coming soon)" },
+    ],
+  },
+  ios: {
+    icon: "🍎", label: "iOS",
+    steps: [
+      { done: false, text: "Enrol in Apple Developer Program ($99/yr)" },
+      { done: false, text: "Set APPLE_TEAM_ID + APPLE_ID + ASC_KEY_ID + ASC_ISSUER_ID in env" },
+      { done: false, text: "Add .p8 key file to Railway volume at ASC_KEY_PATH" },
+      { done: false, text: "macOS build host required for Xcode code-signing" },
+      { done: false, text: "Run: Deploy → iOS build pipeline (coming soon)" },
+    ],
+  },
+};
+
+function PlatformPreparation({ platforms }: { platforms: string[] }) {
+  const active = platforms.length ? platforms : ["web"];
+  return (
+    <div>
+      <h2 className="text-sm font-semibold text-gray-300 mb-3">Platform Preparation</h2>
+      <div className="flex flex-col gap-3">
+        {active.map(p => {
+          const cfg = PLATFORM_STEPS[p];
+          if (!cfg) return null;
+          const done = cfg.steps.filter(s => s.done).length;
+          return (
+            <div key={p} className="border border-gray-800 rounded-xl p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-200">{cfg.icon} {cfg.label}</span>
+                <span className="text-xs text-gray-500">{done}/{cfg.steps.length} ready</span>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {cfg.steps.map((s, i) => (
+                  <div key={i} className="flex items-start gap-2 text-xs">
+                    {s.done
+                      ? <CheckCircle2 className="w-3.5 h-3.5 text-green-400 flex-shrink-0 mt-0.5" />
+                      : <Circle className="w-3.5 h-3.5 text-gray-600 flex-shrink-0 mt-0.5" />}
+                    <span className={s.done ? "text-gray-400" : "text-gray-500"}>{s.text}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function ScoringDesigner({ projectId }: { projectId: string }) {
@@ -123,9 +303,10 @@ function ScoringDesigner({ projectId }: { projectId: string }) {
 
 function ExistingProjectStudio({ id }: { id: string }) {
   const { project, isLoading } = useProject(id);
-  const [rebuilding, setRebuilding] = useState(false);
+  const [rebuilding, setRebuilding]   = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft]     = useState("");
+  const [rightTab, setRightTab]         = useState<"assets" | "platforms" | "scoring">("assets");
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -212,6 +393,9 @@ function ExistingProjectStudio({ id }: { id: string }) {
           </div>
         )}
 
+        {/* ── Game Preview ────────────────────────────────────────── */}
+        {isReady && <div className="mb-6"><GamePreview projectId={project.id} /></div>}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Stage tracker */}
           <Card>
@@ -269,18 +453,29 @@ function ExistingProjectStudio({ id }: { id: string }) {
             )}
           </Card>
 
-          {/* Description + Scoring config */}
-          <Card className="lg:col-span-2 flex flex-col gap-6">
-            <div>
-              <h2 className="text-sm font-semibold text-gray-300 mb-3">Game Description</h2>
-              <p className="text-sm text-gray-400 leading-relaxed whitespace-pre-wrap">{project.description}</p>
-              {isBuilding && (
-                <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm">
-                  <Loader2 className="w-4 h-4 animate-spin" /> Build in progress — this page updates automatically.
-                </div>
-              )}
+          {/* Right panel — Assets / Platforms / Scoring tabs */}
+          <Card className="lg:col-span-2 flex flex-col gap-0">
+            {/* Tab bar */}
+            <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
+              {(["assets", "platforms", "scoring"] as const).map(tab => (
+                <button key={tab} onClick={() => setRightTab(tab)}
+                  className={`px-4 py-2 text-xs font-medium capitalize transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
+                  {tab === "assets" ? "🎨 Art Assets" : tab === "platforms" ? "📱 Platforms" : "⭐ Scoring"}
+                </button>
+              ))}
             </div>
-            <ScoringDesigner projectId={project.id} />
+
+            {rightTab === "assets"    && <AssetsManager projectId={project.id} />}
+            {rightTab === "platforms" && (
+              <PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} />
+            )}
+            {rightTab === "scoring"   && <ScoringDesigner projectId={project.id} />}
+
+            {isBuilding && (
+              <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm border-t border-gray-800 pt-4">
+                <Loader2 className="w-4 h-4 animate-spin" /> Build in progress — this page updates automatically.
+              </div>
+            )}
           </Card>
         </div>
       </div>

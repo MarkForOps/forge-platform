@@ -70,6 +70,9 @@ model Project {
   // Platform targets selected by user
   targetPlatforms String[]        @default(["web"])
 
+  // Custom asset overrides: { charPath, charUrl, bgPath, bgUrl }
+  customAssets    Json?
+
   // Publishing
   publishedAt     DateTime?
   appStoreUrl     String?

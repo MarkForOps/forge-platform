@@ -116,14 +116,55 @@ router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
   req.on("close", () => clearInterval(interval));
 });
 
-/** GET /projects/:id/pipeline/background — serve the DALL-E 3 background scene image */
+/** GET /projects/:id/pipeline/background — custom bg first, then DALL-E generated */
 router.get("/:id/pipeline/background", async (req, res, next) => {
   try {
-    const p = bgPath(param(req, "id"));
-    if (!fs.existsSync(p)) return res.status(404).end();
+    const id = param(req, "id");
+    // Check for user-uploaded custom background
+    const project = await (prisma.project.findUnique as any)({ where: { id }, select: { customAssets: true } });
+    const custom = (project?.customAssets as any)?.bgPath;
+    const filePath = (custom && fs.existsSync(custom)) ? custom : bgPath(id);
+    if (!fs.existsSync(filePath)) return res.status(404).end();
     res.setHeader("Content-Type", "image/png");
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    res.sendFile(p);
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.sendFile(path.resolve(filePath));
+  } catch (err) { next(err); }
+});
+
+/** POST /projects/:id/pipeline/upload-asset — upload character or background art */
+router.post("/:id/pipeline/upload-asset", requireAuth, upload.single("asset"), async (req, res, next) => {
+  try {
+    const id  = param(req, "id");
+    const type = (req.query.type as string) || "character"; // "character" | "background"
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+
+    const project = await (prisma.project.findFirst as any)({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+    const existing = (project.customAssets as any) ?? {};
+
+    if (type === "background") {
+      const bgUrl = `${API_BASE}/projects/${id}/pipeline/background`;
+      await (prisma.project.update as any)({
+        where: { id },
+        data: { customAssets: { ...existing, bgPath: req.file.path, bgUrl } },
+      });
+      return res.json({ type: "background", url: bgUrl });
+    }
+
+    // Default: character
+    const charUrl = `${API_BASE}/projects/${id}/pipeline/user-art`;
+    await (prisma.project.update as any)({
+      where: { id },
+      data: {
+        userArtPath: req.file.path,
+        userArtUrl:  charUrl,
+        customAssets: { ...existing, charPath: req.file.path, charUrl },
+      },
+    });
+    return res.json({ type: "character", url: charUrl });
   } catch (err) { next(err); }
 });
 

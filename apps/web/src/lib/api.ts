@@ -57,6 +57,21 @@ export const api = {
   saveScoringConfig: (projectId: string, scoringConfig: object) =>
     client.put(`/projects/${projectId}/scoring`, { scoringConfig }),
 
+  // Asset uploads
+  uploadAsset: (projectId: string, type: "character" | "background", file: File) => {
+    const form = new FormData();
+    form.append("asset", file);
+    return client.post(`/projects/${projectId}/pipeline/upload-asset?type=${type}`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+  assetUrl: (projectId: string, type: "character" | "background") => {
+    const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
+    return type === "background"
+      ? `${base}/projects/${projectId}/pipeline/background`
+      : `${base}/projects/${projectId}/pipeline/user-art`;
+  },
+
   // Level editor
   getLevels:   (projectId: string) => client.get(`/projects/${projectId}/levels`),
   getLevel:    (projectId: string, levelId: string) => client.get(`/projects/${projectId}/levels/${levelId}`),

@@ -2,18 +2,33 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-  <title>Gnome Trickster Trails</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Gnome Trickster's Trek</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #000; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
-    canvas { display: block; max-width: 100vw; max-height: 100vh; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+    body { display: flex; justify-content: center; align-items: center; }
+    /* Virtual resolution: game is always 480×800 logical pixels.
+       The canvas scales to fill the screen while preserving aspect ratio. */
+    canvas {
+      display: block;
+      width: min(100vw, calc(100vh * 480 / 800)) !important;
+      height: min(100vh, calc(100vw * 800 / 480)) !important;
+      image-rendering: crisp-edges;
+    }
   </style>
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+  <!-- Forge globals: bg url, analytics, score overlay, levels url -->
   <script>
 window.FORGE_BG_URL = 'http://localhost:3000/projects/cmnmtopzl0000qg7kdj3vtvlw/pipeline/background';
+window.FORGE_LEVELS_URL = 'http://localhost:3000/games/cmnmtopzl0000qg7kdj3vtvlw/levels';
+window.FORGE_LEVEL_DATA = null;
+// DeviceAdapter — ensure Phaser scale mode is set correctly
+window.FORGE_SCALE_MODE = typeof Phaser !== 'undefined' ? Phaser.Scale.NONE : 0;
+window.FORGE_VIRTUAL_W  = 480;
+window.FORGE_VIRTUAL_H  = 800;
 window.ForgeAnalytics = (function(){
   var API = 'http://localhost:3000/analytics/events';
   return { event: function(n,d){ fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:'cmnmtopzl0000qg7kdj3vtvlw',event:n,data:d||{}})}).catch(function(){}); } };
@@ -121,16 +136,25 @@ window.ForgeAnalytics.event('session_start',{ts:Date.now()});
   };
 })();
 // ─────────────────────────────────────────────────────────────
-
+</script>
+  <!-- Level pre-fetch (top-level await in ES module) then game code -->
+  <script type="module">
+if (window.FORGE_LEVELS_URL) {
+  try {
+    const _r = await fetch(window.FORGE_LEVELS_URL);
+    const _lvls = await _r.json();
+    window.FORGE_LEVEL_DATA = Array.isArray(_lvls) && _lvls.length > 0 ? _lvls : null;
+  } catch(_e) { window.FORGE_LEVEL_DATA = null; }
+}
 const W = 480, H = 800;
 
 // TODO: set colours from GDD artStyle
-const CLR_BG      = '#c6e2b3'; // base background color
-const CLR_PLATFORM= '#7c5e3c'; // groundColor
-const CLR_PLAYER  = '#c0592e'; // playerColor (mischievous gnome, reddish brown)
-const CLR_ENEMY   = '#673126'; // obstacleColor (gnome-eating animals, earthy dark brown)
-const CLR_COIN    = '#ffe374'; // collectibleColor (vibrant gold)
-const CLR_GOAL    = '#6ab6b9'; // palette highlight blue/green
+const CLR_BG      = '#aee9a7';
+const CLR_PLATFORM= '#8c5e3a';
+const CLR_PLAYER  = '#f5c86d';
+const CLR_ENEMY   = '#e77b6b';
+const CLR_COIN    = '#78c9e1';
+const CLR_GOAL    = '#dbf4ba';
 
 function hexN(h) { return parseInt(h.replace('#',''), 16); }
 
@@ -140,15 +164,15 @@ class MenuScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor(CLR_BG);
     // TODO: draw title and brief theme blurb
-    this.add.text(W/2, 180, 'Gnome Trickster Trails', {
-      fontSize:'44px', color:'#c0592e', fontStyle:'bold', fontFamily: 'serif',
-      stroke: '#ffe374', strokeThickness: 4
+    this.add.text(W/2, 180, "Gnome Trickster's Trek", {
+      fontSize:'38px', color:'#52391c', fontStyle:'bold'
     }).setOrigin(0.5);
-    let blurb = "Mischievous gnome adventurer journeying\nthrough lush forests and magical mushroom villages.\nCollect tricks, evade giant foes, and master pranks!";
-    this.add.text(W/2, 260, blurb, { fontSize:'20px', color:'#47311f', align:'center', fontFamily:'serif' }).setOrigin(0.5);
-
-    this.add.text(W/2, 360, 'Arrow keys / WASD to move', { fontSize:'18px', color:'#7c5e3c' }).setOrigin(0.5);
-    this.add.text(W/2, 400, 'Space / Up to jump', { fontSize:'18px', color:'#7c5e3c' }).setOrigin(0.5);
+    this.add.text(W/2, 245, 
+      "Guide your clever gnome through\nmagical forests, learn new tricks,\nand outsmart giant intruders!", 
+      { fontSize:'22px', color:'#52391c', align:"center", fontStyle:'italic' })
+      .setOrigin(0.5);
+    this.add.text(W/2, 340, 'Arrow keys / WASD to move', { fontSize:'18px', color:'#8c5e3a' }).setOrigin(0.5);
+    this.add.text(W/2, 370, 'Space / Up to jump', { fontSize:'18px', color:'#8c5e3a' }).setOrigin(0.5);
     this.add.text(W/2, 490, 'Tap or SPACE to Start', { fontSize:'24px', color:CLR_COIN }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.scene.start('Game'));
     this.input.keyboard.on('keydown-SPACE', () => this.scene.start('Game'));
@@ -158,11 +182,6 @@ class MenuScene extends Phaser.Scene {
 // ── GAME SCENE ────────────────────────────────────────────────────────────────
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
-
-  preload() {
-    // Pre-genned background image:
-    if (window.FORGE_BG_URL) this.load.image('bg', window.FORGE_BG_URL);
-  }
 
   create() {
     this.lives  = 3;
@@ -184,7 +203,7 @@ class GameScene extends Phaser.Scene {
     this.camX = 0;
     this.WORLD_W = W * 3;
 
-    // draw background as lowest layer
+    // Draw background image if present, else color rect
     if (window.FORGE_BG_URL) {
       this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
     }
@@ -192,88 +211,145 @@ class GameScene extends Phaser.Scene {
     this.buildLevel();
 
     this.gfx = this.add.graphics();
-    this.scoreTxt = this.add.text(10, 10, 'Score: 0', { fontSize:'22px', color:'#47311f', fontFamily: 'serif' }).setScrollFactor(0);
-    this.livesTxt = this.add.text(W - 10, 10, 'Lives: 3', { fontSize:'22px', color:'#d62828', fontFamily: 'serif' }).setOrigin(1,0).setScrollFactor(0);
+    this.scoreTxt = this.add.text(10, 10, 'Score: 0', { fontSize:'22px', color:'#52391c' }).setScrollFactor(0);
+    this.livesTxt = this.add.text(W - 10, 10, 'Lives: 3', { fontSize:'22px', color:'#e77b6b' }).setOrigin(1,0).setScrollFactor(0);
 
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
   }
 
+  preload() {
+    if (window.FORGE_BG_URL) {
+      this.load.image('bg', window.FORGE_BG_URL);
+    }
+  }
+
+  buildLevelFromTiles(levelData) {
+    const tiles    = levelData.tiles    || [];
+    const entities = levelData.entities || [];
+    const tileSize = levelData.tileSize || 32;
+    const rows = tiles.length;
+    const cols = tiles[0]?.length || 20;
+    // Scale tile grid to fill game world (width = WORLD_W, height = H)
+    const scaleX = this.WORLD_W / (cols * tileSize);
+    const scaleY = H           / (rows * tileSize);
+    let playerSet = false;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = tiles[r][c];
+        const px = c * tileSize * scaleX;
+        const py = r * tileSize * scaleY;
+        const pw = Math.ceil(tileSize * scaleX);
+        const ph = Math.ceil(tileSize * scaleY);
+        if (tile === 1) this.platforms.push({ x: px, y: py, w: pw, h: ph });
+        if (tile === 2) this.platforms.push({ x: px, y: py, w: pw, h: ph, oneWay: true });
+        if (tile === 3) this.hazards  = (this.hazards||[]).concat([{ x: px, y: py, w: pw, h: ph }]);
+        if (tile === 4) this.goal = { x: px + pw / 2, y: py + ph / 2, w: pw, h: ph };
+      }
+    }
+    // Place entities
+    for (const ent of entities) {
+      const ex = ent.col * tileSize * scaleX;
+      const ey = ent.row * tileSize * scaleY;
+      if (ent.type === 'enemy')  this.enemies.push({ x: ex, y: ey, vx: 60, dir: 1 });
+      if (ent.type === 'acorn' || ent.type === 'gem') this.coins.push({ x: ex, y: ey, r: 8 });
+      if (ent.type === 'checkpoint') { /* handled via tiles */ }
+      if (ent.type === 'player') { this.pX = ex; this.pY = ey; playerSet = true; }
+    }
+    if (!playerSet) { this.pX = 60; this.pY = H - 120; }
+    // Ensure a goal exists
+    if (!this.goal) this.goal = { x: this.WORLD_W - 60, y: H - 100, w: 40, h: 60 };
+  }
+
   buildLevel() {
+    // ── Use level-editor tile data if available ──────────────────────────────
+    if (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length > 0) {
+      const idx = (this._levelIndex || 0) % window.FORGE_LEVEL_DATA.length;
+      this.buildLevelFromTiles(window.FORGE_LEVEL_DATA[idx]);
+      return;
+    }
+
+    // ── Fallback: hardcoded layout ────────────────────────────────────────────
     // Ground
     this.platforms.push({ x: 0, y: H - 60, w: this.WORLD_W, h: 60 });
 
     // TODO: design 12-18 platforms at varied heights that create an interesting level
-    // (mixing heights, gaps & tricky jumps, gnome/fantasy theming)
+    // Add: gaps, rising sections, tricky jumps matching the theme
     const plats = [
-      // mushroom cap (wide/rounded platform)
-      { x: 110,  y: H-180,  w: 110, h: 22 },
-      { x: 260,  y: H-270,  w: 88, h: 20 },
-      { x: 390,  y: H-360,  w: 120, h: 20 }, // begins rising
-      { x: 570,  y: H-200,  w: 100, h: 22 }, // lower
-      { x: 720,  y: H-320,  w: 128, h: 20 }, // upper
-      { x: 900,  y: H-260,  w: 100, h: 20 },
-      { x: 1110, y: H-370,  w: 130, h: 20 },
-      { x: 1350, y: H-310,  w: 82,  h: 18 },
-      { x: 1444, y: H-180,  w: 60,  h: 18 },
-      { x: 1510, y: H-270,  w: 95,  h: 20 },
-      { x: 1700, y: H-340,  w: 135, h: 20 },
-      { x: 1850, y: H-180,  w: 100, h: 22 },
-      { x: 2010, y: H-250,  w: 138, h: 20 },
-      { x: 2200, y: H-320,  w: 120, h: 20 },
-      { x: 2350, y: H-200,  w: 130, h: 22 },
-      { x: 2500, y: H-320,  w: 110, h: 20 }
+      { x: 180, y: 620, w: 120, h: 20 },
+      { x: 380, y: 520, w: 150, h: 20 },
+      { x: 600, y: 440, w: 130, h: 20 },
+      { x: 800, y: 550, w: 110, h: 20 },
+      { x: 950, y: 450, w: 180, h: 20 },
+      { x: 1150, y: 370, w: 140, h: 20 },
+      { x: 1350, y: 460, w: 160, h: 20 },
+      { x: 1560, y: 360, w: 120, h: 20 },
+      { x: 1750, y: 440, w: 200, h: 20 },
+      { x: 1980, y: 330, w: 130, h: 20 },
+      { x: 2200, y: 430, w: 170, h: 20 },
+      { x: 2430, y: 320, w: 150, h: 20 },
+      // Themed mushroom/canopy trampolines
+      { x: 430, y: 690, w: 64, h: 18 },
+      { x: 850, y: 700, w: 88, h: 18 },
+      { x: 1500, y: 660, w: 66, h: 18 }
     ];
     this.platforms.push(...plats);
 
     // Coins above platforms
     for (const p of plats)
       for (let i = 0; i < 3; i++)
-        this.coins.push({ x: p.x + 24 + i * Math.min(36, p.w/3), y: p.y - 26, r: 11, collected: false });
+        this.coins.push({ x: p.x + 20 + i * 36, y: p.y - 36, r: 10, collected: false });
 
-    // Enemies: gnome-eating animals, other magical hazards
-    // Place on every 3rd platform, alternating visuals
-    for (let i=0; i<plats.length; i++) {
+    // Enemies: patrol on platforms
+    // TODO: add enemies that match the GDD obstacles (e.g. patrolling guards, creatures)
+    for (const [i,p] of plats.entries()) {
       if (i % 3 === 1) {
-        // Fuzzy mole (rounded, dark-brown)
-        this.enemies.push({ t: 'mole',
-           x: plats[i].x + 16, y: plats[i].y - 24, vx: 70, w: 36, h: 36, px: plats[i].x, pw: plats[i].w });
-      }
-      if (i % 4 === 2) {
-        // Stomping child boot (rectangular, big)
-        this.enemies.push({ t: 'boot',
-          x: plats[i].x + 44, y: plats[i].y - 48, vx: 50, w: 36, h: 44, px: plats[i].x, pw: plats[i].w });
+        // Small gnome-eating animal
+        this.enemies.push({ 
+          x: p.x + 20, y: p.y - 36, vx: 60, w: 32, h: 36, px: p.x, pw: p.w, 
+          type:'animal'
+        });
+      } else if (i % 5 === 2) {
+        // Heavy-footed child that can crush gnomes (bigger)
+        this.enemies.push({ 
+          x: p.x + p.w-60, y: p.y - 48, vx: -70, w: 48, h: 56, px: p.x, pw: p.w, 
+          type:'child'
+        });
       }
     }
 
     // Start position
     this.pX = 60; this.pY = H - 120;
 
-    // Goal (final mushroom - prank the humans flag)
+    // Goal (flag at end)
     const lastP = plats[plats.length - 1];
-    this.goal = { x: this.WORLD_W - 70, y: lastP.y - 52, w: 36, h: 82 };
+    this.goal = { x: this.WORLD_W - 80, y: H - 130, w: 30, h: 70 };
   }
 
   update(time, delta) {
     const dt = delta / 1000;
     const left  = this.cursors.left.isDown  || this.wasd.left.isDown;
     const right = this.cursors.right.isDown || this.wasd.right.isDown;
-    const jump  = Phaser.Input.Keyboard.JustDown(this.cursors.up)  ||
+
+    // Variable jump: hold jump to go higher (allow jump as long as up is held and vY < 0 and for ~180ms max)
+    let isJumpingKey = this.cursors.up.isDown || this.cursors.space.isDown || this.wasd.up.isDown;
+    let jumpJustPressed = Phaser.Input.Keyboard.JustDown(this.cursors.up)  ||
                   Phaser.Input.Keyboard.JustDown(this.cursors.space) ||
                   Phaser.Input.Keyboard.JustDown(this.wasd.up);
+    if (jumpJustPressed && this.onGround) {
+      this._jumpHoldT = 0;
+      this.pVY = this.JUMP_V;
+      this.onGround = false;
+    }
+    if (!this.onGround && isJumpingKey && this.pVY < 0 && this._jumpHoldT !== undefined && this._jumpHoldT < 0.18) {
+      this.pVY += -1000 * dt; // boost upward
+      this._jumpHoldT += dt;
+    }
+    if(!isJumpingKey) this._jumpHoldT = 9999;
 
     // Move
     this.pVX = left ? -this.WALK_V : right ? this.WALK_V : 0;
-    // Variable jump:
-    if (jump && this.onGround) { this.pVY = this.JUMP_V; this.onGround = false; this.jumpHeld = true; this.jumpStartY = this.pY; this.jumpTimer = 0; }
-    if ((this.cursors.up.isUp && this.cursors.space.isUp && this.wasd.up.isUp) || !this.jumpHeld) {
-      this.jumpHeld = false;
-    }
-    if (this.jumpHeld) {
-      this.jumpTimer += dt;
-      // Permit holding jump up to a point for higher jumps
-      if (this.jumpTimer < 0.18 && this.pVY > -900) this.pVY -= 36;
-    }
     this.pVY += this.GRAV * dt;
     this.pX  += this.pVX * dt;
     this.pY  += this.pVY * dt;
@@ -334,12 +410,17 @@ class GameScene extends Phaser.Scene {
   loseLife() {
     this.lives--;
     if (this.lives <= 0) {
-      if (window.ForgeScore) {
+      if (window.ForgeScore && typeof window.ForgeScore.show === "function") {
         window.ForgeScore.show(this.score);
-        window.ForgeScore.onRestart(() => { this.scene.restart(); });
+        if(window.ForgeScore.onRestart) {
+          window.ForgeScore.onRestart(scene => {
+            if(scene) scene.scene.restart();
+            else this.scene.restart();
+          });
+        }
         return;
       }
-      this.scene.start('GameOver', { score: this.score });
+      this.scene.start('GameOver', { score: this.score }); 
       return;
     }
     this.pX = 60; this.pY = H - 120; this.pVX = 0; this.pVY = 0;
@@ -351,124 +432,101 @@ class GameScene extends Phaser.Scene {
     // Background
     // TODO: draw a parallax sky/theme background
     if (!window.FORGE_BG_URL) {
-      // Lush forest sky (gradient layers)
-      let bgs = ['#a2ce6e','#f3dcc3'];
-      this.gfx.fillStyle(hexN(bgs[1]));
-      this.gfx.fillRect(0,0,W,H);
-      this.gfx.fillStyle(hexN(bgs[0]));
-      this.gfx.fillRect(0,0,W,H*0.5);
-      // big, round, faded mushroom silhouettes for fantasy vibes
-      for(let i=0;i<2;++i)
-        this.gfx.fillStyle(hexN(i? "#a2ce6e": "#7c5e3c"), i?0.15:0.09)
-          .fillCircle(120+i*240, 110+40*i, 90+23*i);
-    }
-    // Parallax: distant tree trunks
-    for(let x=0;x<5;++x){
-      this.gfx.fillStyle(hexN("#a2ce6e"), 0.25);
-      let off = ((cx/3)+(x*130))%W;
-      this.gfx.fillRect(off,80,26,H-120);
-    }
-
-    // Platforms (rounded/earthy look)
-    for (const p of this.platforms) {
-      if (p.y == H-60) {
-        this.gfx.fillStyle(hexN(CLR_PLATFORM));
-        this.gfx.fillRect(p.x-cx,p.y,p.w,p.h);
-      } else {
-        // Give platforms a rounded/organic feel
-        this.gfx.fillStyle(hexN(CLR_PLATFORM));
-        this.gfx.fillRoundedRect(p.x-cx,p.y,p.w,p.h, p.h*0.6);
-        this.gfx.fillStyle(hexN("#ae8660"));
-        this.gfx.fillRect(p.x-cx+6,p.y+p.h*0.5,p.w-12,p.h*0.5);
+      // Nature gradient effect
+      for (let i = 0; i < 16; ++i) {
+        let lerp = i/15;
+        let color = Phaser.Display.Color.Interpolate.ColorWithColor(
+          Phaser.Display.Color.ValueToColor('#aee9a7'), 
+          Phaser.Display.Color.ValueToColor('#dbf4ba'), 
+          1, lerp);
+        let hex = (color.r << 16) | (color.g << 8) | color.b;
+        this.gfx.fillStyle(hex, 1);
+        this.gfx.fillRect(0, i*(H/16), W, H/16+1);
+      }
+      // Forest shapes for whimsy
+      for(let i=0;i<7;i++) {
+        let yBase = H-110-Math.random()*60, x = 50+i*75;
+        this.gfx.fillStyle(hexN('#8c5e3a'),0.23+Math.random()*0.09);
+        this.gfx.fillRect(x-20, yBase, 40, 84+Math.random()*30);
+        this.gfx.fillStyle(hexN('#aee9a7'),0.24);
+        this.gfx.fillCircle(x, yBase, 40+Math.random()*20);
+        this.gfx.fillCircle(x-18, yBase+22, 24+Math.random()*9);
+        this.gfx.fillCircle(x+19, yBase+21, 24+Math.random()*9);
       }
     }
 
-    // Coins (magic, glowing)
-    for (const c of this.coins) if (!c.collected) {
-      this.gfx.save();
-      this.gfx.fillStyle(hexN(CLR_COIN));
-      this.gfx.fillCircle(c.x-cx,c.y,c.r+2);
-      this.gfx.fillStyle(hexN("#fff"), 0.33).fillCircle(c.x-cx,c.y,c.r-2);
-      this.gfx.restore();
-    }
+    // Platforms
+    this.gfx.fillStyle(hexN(CLR_PLATFORM));
+    for (const p of this.platforms) this.gfx.fillRect(p.x - cx, p.y, p.w, p.h);
 
-    // Enemies (draw gnome-eating animals, children boots)
-    for(const e of this.enemies) {
-      if(e.t === 'mole') {
-        this.gfx.save();
+    // Coins (trick scrolls: make them circular/blue)
+    this.gfx.fillStyle(hexN(CLR_COIN));
+    for (const c of this.coins) 
+      if (!c.collected) this.gfx.fillCircle(c.x - cx, c.y, c.r);
+
+    // Enemies
+    for (const e of this.enemies) {
+      if(e.type==='animal') {
+        // Little rounded animal: colored blobby rectangle + face
         this.gfx.fillStyle(hexN(CLR_ENEMY));
-        this.gfx.fillEllipse(e.x-cx+e.w/2, e.y+e.h/2, e.w, e.h);
-        // Eyes
-        this.gfx.fillStyle(hexN("#fff"));
-        this.gfx.fillCircle(e.x-cx+e.w/2-7,e.y+e.h/2-3,4);
-        this.gfx.fillCircle(e.x-cx+e.w/2+7,e.y+e.h/2-3,4);
-        this.gfx.fillStyle(hexN("#222"));
-        this.gfx.fillCircle(e.x-cx+e.w/2-7,e.y+e.h/2-3,2);
-        this.gfx.fillCircle(e.x-cx+e.w/2+7,e.y+e.h/2-3,2);
-        this.gfx.restore();
-      } else if(e.t === 'boot') {
-        // Giant child's boot (rectangular, with sole/stripe)
-        this.gfx.fillStyle(hexN("#b47c59"));
-        this.gfx.fillRect(e.x-cx, e.y+10, e.w, e.h-12);
-        this.gfx.fillStyle(hexN(CLR_ENEMY));
-        this.gfx.fillRect(e.x-cx, e.y+e.h-12, e.w, 12);
-        this.gfx.fillStyle(hexN("#ffe374"));
-        this.gfx.fillRect(e.x-cx+4, e.y+e.h-14, e.w-8, 4);
+        this.gfx.fillRect(e.x - cx, e.y+10, e.w, e.h-12);
+        this.gfx.fillStyle(hexN('#f8d6ca'),1);
+        this.gfx.fillCircle(e.x - cx + e.w/2, e.y+e.h-10, 11);
+      } else if(e.type==='child') {
+        // Big rectangle with 'foot' accents 
+        this.gfx.fillStyle(hexN("#e77b6b"),1);
+        this.gfx.fillRect(e.x - cx, e.y, e.w, e.h-10);
+        this.gfx.fillStyle(hexN("#fffefd"),1);
+        this.gfx.fillRect(e.x - cx + 6, e.y + e.h-10, e.w-12, 10);
       } else {
         this.gfx.fillStyle(hexN(CLR_ENEMY));
-        this.gfx.fillRect(e.x-cx, e.y, e.w, e.h);
+        this.gfx.fillRect(e.x - cx, e.y, e.w||32, e.h||36);
       }
     }
 
-    // Goal flag (mushroom stalk + prank flag)
+    // Goal flag (whimsical gnome banner)
     if (this.goal) {
-      // Mushroom stalk
-      this.gfx.fillStyle(hexN("#fcecdc"));
-      this.gfx.fillRect(this.goal.x-cx+8, this.goal.y+20, this.goal.w-16, this.goal.h-34);
-      // Cap
-      this.gfx.fillStyle(hexN("#a2ce6e"));
-      this.gfx.fillEllipse(this.goal.x-cx+this.goal.w/2, this.goal.y+28, this.goal.w, 26);
-      // Prank flag
       this.gfx.fillStyle(hexN(CLR_GOAL));
-      this.gfx.fillRect(this.goal.x-cx+this.goal.w-4,this.goal.y+6,8,34);
-      this.gfx.fillStyle(hexN("#ffe374"));
-      this.gfx.fillTriangle(this.goal.x-cx+this.goal.w+4,this.goal.y+6,
-                            this.goal.x-cx+this.goal.w+31,this.goal.y+18,
-                            this.goal.x-cx+this.goal.w+4,this.goal.y+34);
-      // Draw a face on the flag
-      this.gfx.fillStyle(hexN("#47311f"));
-      this.gfx.fillCircle(this.goal.x-cx+this.goal.w+13, this.goal.y+20, 3);
+      this.gfx.fillRect(this.goal.x - cx, this.goal.y, this.goal.w, this.goal.h);
+      // Flag triangle (top right)
+      this.gfx.fillStyle(hexN("#f5c86d"));
+      this.gfx.fillTriangle(
+        this.goal.x - cx + this.goal.w, this.goal.y + 8, 
+        this.goal.x - cx + this.goal.w+27, this.goal.y + 21,
+        this.goal.x - cx + this.goal.w, this.goal.y + 36
+      );
     }
 
     // Player
     // TODO: draw themed player character with head, body, colour
-    // Draw body (tunic)
+    // Gnome: pants (darker), body, head (circle), red pointy hat (triangle)
+    let px = this.pX - cx, py = this.pY;
+    // Legs/pants
+    this.gfx.fillStyle(hexN('#ecd7b0'));
+    this.gfx.fillRect(px+6, py+38, 10, 14);
+    this.gfx.fillRect(px+20, py+38, 10, 14);
+    // Body
     this.gfx.fillStyle(hexN(CLR_PLAYER));
-    this.gfx.fillRoundedRect(this.pX-cx, this.pY+12, this.pW, this.pH-15, 11);
-    // Head (round, slightly more pinkish)
-    this.gfx.fillStyle(hexN("#e78d57"));
-    this.gfx.fillEllipse(this.pX-cx+this.pW/2, this.pY+16, 28, 28);
-    // Cheek blush
-    this.gfx.fillStyle(hexN("#ffd6bb"));
-    this.gfx.fillEllipse(this.pX-cx+this.pW/2-7, this.pY+24, 5,2);
-    this.gfx.fillEllipse(this.pX-cx+this.pW/2+7, this.pY+24, 5,2);
-    // Gnome hat (big orange-red triangle)
-    this.gfx.fillStyle(hexN("#c0592e"));
-    this.gfx.fillTriangle(this.pX-cx+this.pW/2, this.pY-12,
-                         this.pX-cx+8, this.pY+10,
-                         this.pX-cx+this.pW-8, this.pY+10);
+    this.gfx.fillRect(px+5, py+16, 26, 28);
+    // Head (light tan)
+    this.gfx.fillStyle(hexN('#ffecc4'));
+    this.gfx.fillCircle(px+18, py+11, 13);
+    // Red hat (whimsical)
+    this.gfx.fillStyle(hexN('#e77b6b'));
+    this.gfx.fillTriangle(
+      px+18, py-12,
+      px+7, py+7,
+      px+29, py+7
+    );
     // Eyes
-    this.gfx.fillStyle(hexN("#222"));
-    this.gfx.fillCircle(this.pX-cx+this.pW/2-5,this.pY+13,2);
-    this.gfx.fillCircle(this.pX-cx+this.pW/2+5,this.pY+13,2);
-    // Ears (side bumps)
-    this.gfx.fillStyle(hexN("#ffd6bb"));
-    this.gfx.fillEllipse(this.pX-cx+6,this.pY+21,5,9);
-    this.gfx.fillEllipse(this.pX-cx+this.pW-6,this.pY+21,5,9);
-    // Feet
-    this.gfx.fillStyle(hexN("#47311f"));
-    this.gfx.fillRect(this.pX-cx+3, this.pY+this.pH-7, 11,7);
-    this.gfx.fillRect(this.pX-cx+this.pW-14, this.pY+this.pH-7, 11,7);
+    this.gfx.fillStyle(hexN('#52391c'));
+    this.gfx.fillRect(px+14, py+9, 2, 4);
+    this.gfx.fillRect(px+22, py+9, 2, 4);
+    // Smile
+    this.gfx.fillStyle(hexN('#af855b'));
+    this.gfx.fillRect(px+15, py+17, 8, 2);
+
+    // Optionally: draw a trick scroll icon in HUD showing next power (not required here)
   }
 }
 
@@ -477,38 +535,19 @@ class WinScene extends Phaser.Scene {
   constructor() { super('Win'); }
   init(d) { this.score = d.score; }
   create() {
-    this.cameras.main.setBackgroundColor('#c6e2b3');
+    this.cameras.main.setBackgroundColor(CLR_BG);
     // TODO: themed victory celebration
-    // Dancing gnome + sparkles drawn with graphic shapes
-    let hatC = "#c0592e", skinC = "#e78d57", tunicC = "#7c5e3c";
-    let centerX = W/2, y0 = 340;
-    this.add.text(W/2, 200, 'YOU WIN!!!', {
-      fontSize:'42px', color:CLR_COIN, fontStyle:'bold', stroke:'#6ab6b9', strokeThickness:3, fontFamily:'serif'
-    }).setOrigin(0.5);
-    this.add.text(W/2, 270, 'Score: ' + this.score, { fontSize:'28px', color:'#47311f' }).setOrigin(0.5);
-    // Victory gnome
+    this.add.text(W/2, 200, 'You Outsmarted Them All!', { fontSize:'32px', color:CLR_GOAL, fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 260, 'Gnome Trickster Victorious!', { fontSize:'26px', color:'#52391c' }).setOrigin(0.5);
+    // Victory sparkle/coin shower (animated)
     let g = this.add.graphics();
-    // Body
-    g.fillStyle(hexN(tunicC)); g.fillRoundedRect(centerX-23,y0+17,46,43,13);
-    // Head
-    g.fillStyle(hexN(skinC)); g.fillEllipse(centerX,y0,36,34);
-    // Hat
-    g.fillStyle(hexN(hatC)); g.fillTriangle(centerX,y0-36,centerX-17,y0-4,centerX+17,y0-4);
-    // Eyes
-    g.fillStyle(hexN("#222")); g.fillCircle(centerX-7,y0-4,3); g.fillCircle(centerX+7,y0-4,3);
-    // Arms up
-    g.lineStyle(8,hexN(tunicC),1).strokeLineShape(
-      new Phaser.Geom.Line(centerX-25,y0+18,centerX-48,y0-30));
-    g.strokeLineShape(new Phaser.Geom.Line(centerX+25,y0+18,centerX+48,y0-30));
-    // Sparkles!
-    for(let i=0;i<18;++i) {
-      let ang = i*20 * Math.PI/180;
-      let x = centerX+Math.cos(ang)*52, y = y0-18+Math.sin(ang)*52;
-      g.fillStyle(hexN("#ffe374")); g.save().translate(x,y);
-      g.fillCircle(0,0,4);
-      g.restore();
+    for(let i=0;i<18;i++) {
+      let x = W/2-60+Math.random()*120, y = 350+Math.random()*160, r = 7+Math.random()*8, col = [CLR_COIN, CLR_PLAYER, CLR_GOAL][i%3];
+      g.fillStyle(hexN(col));
+      g.fillCircle(x, y, r);
     }
-    this.add.text(W/2, 500, 'Tap to Play Again', { fontSize:'22px', color:'#7c5e3c' }).setOrigin(0.5);
+    this.add.text(W/2, 430, 'Score: ' + this.score, { fontSize:'28px', color:CLR_COIN }).setOrigin(0.5);
+    this.add.text(W/2, 490, 'Tap to Play Again', { fontSize:'22px', color:'#52391c' }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.scene.start('Game'));
   }
 }
@@ -527,10 +566,12 @@ class GameOverScene extends Phaser.Scene {
 }
 
 new Phaser.Game({
-  type: Phaser.AUTO, width: W, height: H,
+  type: Phaser.AUTO,
+  width:  window.FORGE_VIRTUAL_W || W,
+  height: window.FORGE_VIRTUAL_H || H,
   backgroundColor: CLR_BG,
   scene: [MenuScene, GameScene, WinScene, GameOverScene],
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
 });
   </script>
 </body>
