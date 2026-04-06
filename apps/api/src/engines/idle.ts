@@ -6,7 +6,8 @@ RULES:
 - Keep every line of the scaffold. Add code where marked TODO.
 - Canvas 480x800, Phaser.AUTO renderer.
 - Use ONLY coloured shapes/rects/circles — no image files.
-- Must include: tap to earn, 5 producers with increasing cost, prestige button unlocked at milestone.`;
+- Must include: tap to earn, 5 producers with increasing cost, prestige button unlocked at milestone.
+- Do NOT remove or modify DailyReward, ForgeAudio calls, or the preload() method — they are pre-built systems.`;
 
 export const IDLE_SCAFFOLD = `
 const W = 480, H = 800;
@@ -32,6 +33,35 @@ const CLR_TEXT    = '#f1faee';
 const CLR_GOLD    = '#ffd60a';
 
 function hexN(h) { return parseInt(h.replace('#',''), 16); }
+
+// ── DAILY REWARD ──────────────────────────────────────────────────────────────
+const DailyReward = {
+  KEY: 'forge_daily',
+  REWARDS: [
+    { day:1, label:'50 resources',      bonus:50   },
+    { day:2, label:'100 resources',     bonus:100  },
+    { day:3, label:'500 resources',     bonus:500  },
+    { day:4, label:'x2 tap (10 min)',   bonus:0    },
+    { day:5, label:'2000 resources',    bonus:2000 },
+    { day:6, label:'x3 tap (10 min)',   bonus:0    },
+    { day:7, label:'Prestige boost! 🎉',bonus:0    },
+  ],
+  check() {
+    const s = this._s(); const now = Date.now();
+    if (!s.lastClaim) return this.REWARDS[0];
+    const d = Math.floor((now - s.lastClaim) / 86400000);
+    if (d < 1) return null;
+    return this.REWARDS[(d === 1 ? (s.streakDay % 7) + 1 : 1) - 1];
+  },
+  claim() {
+    const r = this.check(); if (!r) return null;
+    const day = this.REWARDS.indexOf(r) + 1;
+    localStorage.setItem(this.KEY, JSON.stringify({ lastClaim: Date.now(), streakDay: day }));
+    return r;
+  },
+  _s() { try { return JSON.parse(localStorage.getItem(this.KEY)||'{}'); } catch { return {}; } },
+};
+
 function fmtNum(n) {
   if (n >= 1e12) return (n/1e12).toFixed(2) + 'T';
   if (n >= 1e9)  return (n/1e9).toFixed(2)  + 'B';
@@ -43,6 +73,12 @@ function fmtNum(n) {
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
+  preload() {
+    const S = window.FORGE_SPRITES || {};
+    if (S.background && S.background.layer1 && !this.textures.exists('spr_bg'))
+      this.load.image('spr_bg', S.background.layer1);
+  }
+
   create() {
     this.resources = parseFloat(localStorage.getItem('idleRes') || '0');
     this.totalEarned = 0;
@@ -53,6 +89,34 @@ class GameScene extends Phaser.Scene {
     this.tapValue += this.prestige * 2;
 
     this.gfx = this.add.graphics();
+
+    // Background sprite
+    if (this.textures.exists('spr_bg'))
+      this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
+
+    // Start music immediately (idle games are always-on)
+    window.ForgeAudio && window.ForgeAudio.startMusic();
+
+    // ── Daily Reward popup (shown at bottom of screen) ─────────────────────
+    const reward = DailyReward.check();
+    this._rewardOpen = !!reward;
+    if (reward) {
+      const popY = H - 185;
+      const popBg = this.add.graphics().setDepth(30);
+      popBg.fillStyle(hexN(CLR_PANEL), 0.97); popBg.fillRoundedRect(32, popY, W-64, 145, 12);
+      popBg.lineStyle(2, hexN(CLR_GOLD), 1);  popBg.strokeRoundedRect(32, popY, W-64, 145, 12);
+      this.add.text(W/2, popY+18, '🎁  Daily Reward', { fontSize:'15px', color:CLR_GOLD, fontStyle:'bold' }).setOrigin(0.5).setDepth(31);
+      this.add.text(W/2, popY+50, reward.label, { fontSize:'20px', color:CLR_TEXT, fontStyle:'bold' }).setOrigin(0.5).setDepth(31);
+      const claimBtn = this.add.text(W/2-50, popY+98, '✓ Claim', { fontSize:'14px', color:'#fff', backgroundColor:'#22c55e', padding:{x:14,y:7} }).setOrigin(0.5).setInteractive({ useHandCursor:true }).setDepth(31);
+      const laterBtn = this.add.text(W/2+50, popY+98, 'Later',   { fontSize:'14px', color:'#aaa', backgroundColor:'rgba(255,255,255,0.1)', padding:{x:12,y:7} }).setOrigin(0.5).setInteractive({ useHandCursor:true }).setDepth(31);
+      const close = () => {
+        this._rewardOpen = false;
+        popBg.destroy(); claimBtn.destroy(); laterBtn.destroy();
+        if (reward.bonus) { this.resources += reward.bonus; this.updateHUD(); }
+      };
+      claimBtn.on('pointerdown', () => { DailyReward.claim(); close(); });
+      laterBtn.on('pointerdown', close);
+    }
 
     // Layout constants
     this.TAP_BTN   = { x: W/2, y: 280, r: 90 };
@@ -79,11 +143,13 @@ class GameScene extends Phaser.Scene {
   }
 
   handleTap(px, py) {
+    if (this._rewardOpen) return; // block taps while daily reward popup is open
     const b = this.TAP_BTN;
     // Main tap button
     if (Phaser.Math.Distance.Between(px, py, b.x, b.y) < b.r) {
       this.resources  += this.tapValue;
       this.totalEarned += this.tapValue;
+      window.ForgeAudio && window.ForgeAudio.sfx('coin');
       // TODO: spawn a small floating "+N" particle text
       this.updateHUD();
       return;
@@ -97,6 +163,7 @@ class GameScene extends Phaser.Scene {
           this.resources -= cost;
           this.counts[i]++;
           this.refreshRPS();
+          window.ForgeAudio && window.ForgeAudio.sfx('jump');
           this.updateHUD();
         }
         return;
@@ -117,6 +184,7 @@ class GameScene extends Phaser.Scene {
   }
 
   doPrestige() {
+    window.ForgeAudio && window.ForgeAudio.sfx('gameover');
     this.prestige++;
     this.resources = 0; this.totalEarned = 0;
     this.counts = PRODUCERS.map(() => 0);
@@ -151,9 +219,11 @@ class GameScene extends Phaser.Scene {
 
   draw() {
     this.gfx.clear();
-    // Background
-    this.gfx.fillStyle(hexN(CLR_BG));
-    this.gfx.fillRect(0, 0, W, H);
+    // Background (skip solid fill when a custom background sprite is loaded)
+    if (!this.textures.exists('spr_bg')) {
+      this.gfx.fillStyle(hexN(CLR_BG));
+      this.gfx.fillRect(0, 0, W, H);
+    }
 
     // TODO: draw a themed decorative header banner above the tap button
 
