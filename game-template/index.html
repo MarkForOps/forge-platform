@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>FORGE_TITLE</title>
+  FORGE_OG_TAGS
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+    body { display: flex; justify-content: center; align-items: center; }
+    /* Virtual resolution: game is always 480×800 logical pixels.
+       The canvas scales to fill the screen while preserving aspect ratio. */
+    canvas {
+      display: block;
+      width: min(100vw, calc(100vh * 480 / 800)) !important;
+      height: min(100vh, calc(100vw * 800 / 480)) !important;
+      image-rendering: crisp-edges;
+    }
+  </style>
+</head>
+<body>
+  <!-- Phaser loaded from CDN — NOT bundled, to keep the game file small. -->
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+  <!--
+    src/game.ts is REPLACED by the Forge pipeline before the build runs.
+    It contains: Forge globals, virtual gamepad, level pre-fetch, and
+    the AI-generated Phaser game code — all wrapped in an async IIFE.
+  -->
+  <script type="module" src="/src/game.ts"></script>
+</body>
+</html>

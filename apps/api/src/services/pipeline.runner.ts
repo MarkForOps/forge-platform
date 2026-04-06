@@ -16,9 +16,95 @@ import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
 import * as http from "http";
+import { exec } from "child_process";
+import { promisify } from "util";
 import { prisma } from "../lib/prisma";
 import { getEngineTemplate } from "../engines/index";
 import { getBuildsDir, gameHtmlPath, thumbPath, bgPath } from "../lib/storage";
+
+const execAsync = promisify(exec);
+
+/**
+ * Absolute path to the Forge game template.
+ * Works in both tsx dev mode (__dirname = apps/api/src/services)
+ * and compiled mode  (__dirname = apps/api/dist/services).
+ * Both are 4 directories below the repo root.
+ */
+const GAME_TEMPLATE_DIR = path.resolve(__dirname, "..", "..", "..", "..", "game-template");
+
+/**
+ * Copy the Vite template to a per-game directory, inject the generated game code,
+ * run `npm install` (cached after first run), then `vite build`.
+ *
+ * Output: a self-contained dist/index.html (all JS inlined via vite-plugin-singlefile).
+ * Returns the absolute path to dist/index.html, or null if the build fails.
+ */
+async function buildViteGame(
+  projectId: string,
+  title: string,
+  ogTagsHtml: string,
+  fullGameContent: string,
+): Promise<string | null> {
+  const gameDir = path.join(getBuildsDir(), "projects", projectId, "game");
+  try {
+    // Ensure src/ directory exists in the target location
+    fs.mkdirSync(path.join(gameDir, "src"), { recursive: true });
+
+    // Copy template files — excluding node_modules and dist (no need to copy them)
+    if (!fs.existsSync(GAME_TEMPLATE_DIR)) {
+      console.warn("[Forge] game-template not found at:", GAME_TEMPLATE_DIR);
+      return null;
+    }
+    fs.cpSync(GAME_TEMPLATE_DIR, gameDir, {
+      recursive: true,
+      force: true,
+      filter: (src: string) => {
+        const rel = path.relative(GAME_TEMPLATE_DIR, src);
+        return !rel.startsWith("node_modules") && !rel.startsWith("dist");
+      },
+    });
+
+    // Patch index.html — replace FORGE_TITLE and FORGE_OG_TAGS placeholders
+    const indexPath = path.join(gameDir, "index.html");
+    const safeTitle = title.replace(/[<>"&]/g, (c: string) =>
+      ({ "<": "&lt;", ">": "&gt;", '"': "&quot;", "&": "&amp;" } as Record<string, string>)[c] ?? c,
+    );
+    const patched = fs.readFileSync(indexPath, "utf-8")
+      .replace("FORGE_TITLE", safeTitle)
+      .replace("FORGE_OG_TAGS", ogTagsHtml);
+    fs.writeFileSync(indexPath, patched, "utf-8");
+
+    // Write generated game.ts — this is what Vite actually compiles
+    fs.writeFileSync(
+      path.join(gameDir, "src", "game.ts"),
+      `// @ts-nocheck\n/* forge-generated — do not edit */\n\n${fullGameContent}`,
+      "utf-8",
+    );
+
+    // Install deps only if node_modules is missing (cached on subsequent rebuilds)
+    const nmPath = path.join(gameDir, "node_modules");
+    if (!fs.existsSync(nmPath)) {
+      console.log(`[Forge] Installing game-template deps for project ${projectId}…`);
+      await execAsync("npm install --prefer-offline --no-audit --loglevel=error", {
+        cwd: gameDir, timeout: 120_000,
+      });
+    }
+
+    // Vite build → produces dist/index.html (self-contained via vite-plugin-singlefile)
+    console.log(`[Forge] Running vite build for project ${projectId}…`);
+    await execAsync("npm run build", { cwd: gameDir, timeout: 90_000 });
+
+    const distPath = path.join(gameDir, "dist", "index.html");
+    if (fs.existsSync(distPath)) {
+      console.log(`[Forge] Vite build complete: ${distPath}`);
+      return distPath;
+    }
+    return null;
+  } catch (err: any) {
+    console.error(`[Forge] Vite build failed for project ${projectId}:`, err?.message ?? err);
+    return null;
+  }
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -487,26 +573,63 @@ ${gameCode}
 </body>
 </html>`;
 
-  // Write to persistent builds directory
+  // ── Legacy HTML build (always produced as fallback) ─────────────────────────
   const outFile = gameHtmlPath(projectId);
   fs.writeFileSync(outFile, html, "utf-8");
 
-  // Store path in DB
-  await prisma.project.update({
-    where: { id: projectId },
-    data: { gamePath: outFile },
-  });
+  // Set gamePath to legacy HTML initially (overwritten below if Vite succeeds)
+  await prisma.project.update({ where: { id: projectId }, data: { gamePath: outFile } });
+
+  // ── Vite build (new architecture: Capacitor-ready, single-file) ──────────────
+  // Build the OG tags block for the Vite index.html
+  const ogTagsHtml = [
+    description ? `<meta name="description" content="${description.replace(/"/g, '&quot;')}">` : "",
+    `<meta property="og:type"  content="website">`,
+    `<meta property="og:url"   content="${publicUrl}">`,
+    `<meta property="og:title" content="${title.replace(/"/g, '&quot;')}">`,
+    description ? `<meta property="og:description" content="${description.replace(/"/g, '&quot;')}">` : "",
+    ogImageUrl  ? `<meta property="og:image"       content="${ogImageUrl}">` : "",
+    `<meta name="twitter:card"  content="${ogImageUrl ? "summary_large_image" : "summary"}">`,
+    `<meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}">`,
+    description ? `<meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}">` : "",
+    ogImageUrl  ? `<meta name="twitter:image"       content="${ogImageUrl}">` : "",
+  ].filter(Boolean).join("\n  ");
+
+  // Wrap level pre-fetch + game code in an async IIFE (avoids top-level await in Vite output)
+  const fullGameContent = [
+    forgeGlobals,
+    virtualGamepad,
+    `;(async function() {`,
+    `  if (window.FORGE_LEVELS_URL) {`,
+    `    try {`,
+    `      var _r = await fetch(window.FORGE_LEVELS_URL);`,
+    `      var _lvls = await _r.json();`,
+    `      window.FORGE_LEVEL_DATA = Array.isArray(_lvls) && _lvls.length > 0 ? _lvls : null;`,
+    `    } catch(_e) { window.FORGE_LEVEL_DATA = null; }`,
+    `  }`,
+    gameCode,
+    `})();`,
+  ].join("\n");
+
+  const vitePath = await buildViteGame(projectId, title, ogTagsHtml, fullGameContent);
+  const finalPath = vitePath ?? outFile;
+  const buildType = vitePath ? "vite" : "legacy-html";
+
+  if (vitePath) {
+    // Vite succeeded — update gamePath to the self-contained dist/index.html
+    await prisma.project.update({ where: { id: projectId }, data: { gamePath: vitePath } });
+  }
 
   // Log the build
   await prisma.agentLog.create({
     data: {
       projectId, userId, agentName: "build", stage: 5,
-      output: `Game HTML written to ${outFile}`,
+      output: `Game built (${buildType}): ${finalPath}`,
       tokensUsed: 0, durationMs: 0, success: true,
     },
   });
 
-  return `Build complete: ${outFile}`;
+  return `Build complete [${buildType}]: ${finalPath}`;
 }
 
 /** Stages 6 & 7: Documentation-only stages. */

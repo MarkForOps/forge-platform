@@ -16,6 +16,12 @@ projects/*/builds/
 projects/*/game/ios/
 projects/*/game/android/
 
+# Per-game Vite builds (generated at runtime by pipeline.runner)
+game-builds/projects/
+
+# Game template build artifacts (installed by npm, not committed)
+game-template/dist/
+
 # Prisma
 packages/database/prisma/migrations/dev.db
 
