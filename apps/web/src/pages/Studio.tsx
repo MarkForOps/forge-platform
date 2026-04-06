@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -43,6 +43,9 @@ export function Studio() {
   const { startPipeline, project, currentStage, logs, phase, error } = usePipeline();
   const [description, setDescription] = useState("");
   const [genre, setGenre]             = useState<GenreId>("");
+  const [rebuilding, setRebuilding]   = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft]     = useState("");
   const logsEndRef = useRef<HTMLDivElement>(null);
 
   const progress = Math.round((currentStage / 7) * 100);
@@ -54,9 +57,20 @@ export function Studio() {
   const handleSubmit = () => {
     const trimmed = description.trim();
     if (trimmed.length < 10) return;
-    // Prefix selected genre so Stage 1 always picks the right engine
     const full = genre ? `[Genre: ${genre}] ${trimmed}` : trimmed;
     startPipeline(full);
+  };
+
+  const handleRebuild = async () => {
+    if (!project || rebuilding) return;
+    setRebuilding(true);
+    try {
+      await api.rebuildPipeline(project.id);
+      // Reload the page so usePipeline reconnects to the SSE stream
+      window.location.reload();
+    } catch {
+      setRebuilding(false);
+    }
   };
 
   // ── STEP 1: Describe (or early error before project created) ─────────────
@@ -142,11 +156,38 @@ export function Studio() {
 
         {/* Header */}
         <div className="flex items-start justify-between mb-6">
-          <div>
+          <div className="min-w-0 flex-1 mr-4">
             <h1 className="text-2xl font-bold text-gray-100">
               {phase === "complete" ? "🎉 Build Complete!" : phase === "error" ? "Build Failed" : "Building Your Game..."}
             </h1>
-            {project && <p className="text-gray-400 text-sm mt-1 line-clamp-1">{project.title || project.description}</p>}
+            {project && (
+              <div className="flex items-center gap-2 mt-1 group">
+                {editingTitle ? (
+                  <input
+                    autoFocus
+                    value={titleDraft}
+                    onChange={e => setTitleDraft(e.target.value)}
+                    onBlur={async () => {
+                      setEditingTitle(false);
+                      if (titleDraft.trim() && titleDraft !== project.title) {
+                        await api.updateProject(project.id, { title: titleDraft.trim() });
+                      }
+                    }}
+                    onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setEditingTitle(false); } }}
+                    className="bg-gray-800 border border-gray-700 rounded-lg px-2 py-0.5 text-sm text-gray-200 outline-none focus:border-violet-500 w-64"
+                  />
+                ) : (
+                  <button
+                    onClick={() => { setTitleDraft(project.title || project.description.slice(0, 50)); setEditingTitle(true); }}
+                    className="text-gray-400 text-sm line-clamp-1 hover:text-gray-200 transition-colors text-left"
+                    title="Click to rename"
+                  >
+                    {project.title || project.description.slice(0, 50)}
+                    <span className="ml-1.5 opacity-0 group-hover:opacity-100 text-gray-600 text-xs transition-opacity">✏</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {phase === "complete" && (
             <Link to="/dashboard"><Button variant="secondary" size="sm">Back to Dashboard</Button></Link>
@@ -208,8 +249,27 @@ export function Studio() {
                       className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm transition-colors">
                       <Wand2 className="w-4 h-4" /> Open Level Editor
                     </Link>
+                    <button onClick={handleRebuild} disabled={rebuilding}
+                      className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-gray-500 rounded-xl text-xs transition-colors disabled:opacity-50">
+                      {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      Rebuild from scratch
+                    </button>
                   </>
                 )}
+              </div>
+            )}
+
+            {phase === "error" && project && (
+              <div className="mt-4 space-y-2">
+                <div className="flex items-start gap-2 text-red-400 text-sm">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>Build failed — {error || "an unexpected error occurred."}</span>
+                </div>
+                <button onClick={handleRebuild} disabled={rebuilding}
+                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-xl text-sm transition-colors disabled:opacity-50">
+                  {rebuilding ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  Retry Build
+                </button>
               </div>
             )}
           </Card>

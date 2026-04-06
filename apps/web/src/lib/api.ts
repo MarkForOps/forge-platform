@@ -34,6 +34,10 @@ export const api = {
   // Pipeline
   startPipeline: (projectId: string) =>
     client.post<{ jobId: string }>(`/projects/${projectId}/pipeline/start`),
+  rebuildPipeline: (projectId: string) =>
+    client.post(`/projects/${projectId}/pipeline/rebuild`),
+  updateProject: (projectId: string, data: { title?: string; description?: string }) =>
+    client.patch(`/projects/${projectId}`, data),
   getPipelineStatus: (projectId: string) =>
     client.get<PipelineStatus>(`/projects/${projectId}/pipeline/status`),
   getPlayUrl: (projectId: string) =>

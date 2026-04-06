@@ -25,8 +25,8 @@ function cookieOpts(): import("express").CookieOptions {
 router.post("/signup", async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) throw new Error("Email and password required");
-    if (password.length < 8) throw new Error("Password must be 8+ characters");
+    if (!email || !password)   return res.status(400).json({ error: "email and password are required" });
+    if (password.length < 8)   return res.status(400).json({ error: "Password must be at least 8 characters" });
 
     const { user, token } = await AuthService.signup(email, password);
     res.cookie("token", token, cookieOpts());

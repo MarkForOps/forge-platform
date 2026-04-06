@@ -34,6 +34,29 @@ router.get("/:id", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** PATCH /projects/:id — update title and/or description */
+router.patch("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const { title, description } = req.body;
+    if (!title && !description) return res.status(400).json({ error: "title or description required" });
+
+    const { prisma } = await import("../lib/prisma");
+    const project = await prisma.project.findFirst({
+      where: { id: param(req, "id"), userId: req.userId! },
+    });
+    if (!project) return res.status(404).json({ error: "Not found" });
+
+    const updated = await prisma.project.update({
+      where: { id: param(req, "id") },
+      data: {
+        ...(title       && { title:       title.slice(0, 80) }),
+        ...(description && { description: description.slice(0, 1000) }),
+      },
+    });
+    res.json({ project: updated });
+  } catch (err) { next(err); }
+});
+
 /** DELETE /projects/:id — archive a project */
 router.delete("/:id", requireAuth, async (req, res, next) => {
   try {

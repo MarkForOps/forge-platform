@@ -153,6 +153,32 @@ router.get("/:id/pipeline/play-url", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** POST /projects/:id/pipeline/rebuild — reset and re-run pipeline for existing project */
+router.post("/:id/pipeline/rebuild", requireAuth, async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    const project = await prisma.project.findFirst({
+      where: { id, userId: req.userId! },
+      select: { id: true, description: true, status: true },
+    });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    // Reset project state so the SSE stream restarts from stage 0
+    await prisma.project.update({
+      where: { id },
+      data: { status: "BUILDING", currentStage: 0, gamePath: null },
+    });
+
+    setImmediate(() =>
+      runPipelineDirect(id, project.description).catch(err => {
+        console.error(`Rebuild failed for ${id}:`, err.message);
+      })
+    );
+
+    res.json({ status: "rebuilding" });
+  } catch (err) { next(err); }
+});
+
 /** POST /projects/:id/publish — submit game to app stores */
 router.post("/:id/publish", requireAuth, async (req, res, next) => {
   try {
