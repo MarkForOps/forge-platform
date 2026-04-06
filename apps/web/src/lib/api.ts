@@ -42,6 +42,12 @@ export const api = {
   // Analytics
   getAnalyticsSummary: () => client.get("/analytics/summary"),
 
+  // Billing / Stripe Connect
+  getConnectStatus:       () => client.get("/billing/connect/status"),
+  startConnectOnboarding: () => client.post("/billing/connect/onboard"),
+  getEarnings:            () => client.get("/billing/earnings"),
+  requestPayout:          () => client.post("/billing/payout"),
+
   // Level editor
   getLevels:   (projectId: string) => client.get(`/projects/${projectId}/levels`),
   getLevel:    (projectId: string, levelId: string) => client.get(`/projects/${projectId}/levels/${levelId}`),

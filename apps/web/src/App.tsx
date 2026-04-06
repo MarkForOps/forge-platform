@@ -9,6 +9,7 @@ import Landing from './pages/Landing'
 import { Analytics } from './pages/Analytics'
 import { PlayPage }     from './pages/PlayPage'
 import { LevelEditor }  from './pages/LevelEditor'
+import { Legal }        from './pages/Legal'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth()
@@ -32,8 +33,10 @@ export default function App() {
       <Route path="/settings"  element={<ProtectedRoute><Settings /></ProtectedRoute>} />
       <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
       <Route path="/studio/:projectId/levels" element={<ProtectedRoute><LevelEditor /></ProtectedRoute>} />
-      <Route path="/"        element={<Landing />} />
+      <Route path="/"         element={<Landing />} />
       <Route path="/play/:id" element={<PlayPage />} />
+      <Route path="/privacy"  element={<Legal />} />
+      <Route path="/terms"    element={<Legal />} />
       <Route path="*"        element={<Navigate to="/" replace />} />
     </Routes>
   )

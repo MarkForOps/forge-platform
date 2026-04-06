@@ -9,15 +9,20 @@ router.post("/events", async (req, res) => {
   try {
     const { projectId, event, data } = req.body;
     if (!projectId || !event) return res.status(400).json({ error: "projectId and event required" });
-    // Store as a lightweight AgentLog entry (reusing existing table, stage -2 = analytics)
+    // Look up the project's owner so the FK constraint is satisfied
+    const project = await prisma.project.findUnique({
+      where: { id: projectId }, select: { userId: true },
+    });
+    if (!project) return res.status(202).end(); // project gone — silently drop
+
     await prisma.agentLog.create({
       data: {
         projectId,
-        userId: "system",
+        userId:    project.userId,
         agentName: "analytics",
-        stage: -2,
-        output: JSON.stringify({ event, data: data ?? {}, ts: Date.now() }),
-        success: true,
+        stage:     -2,
+        output:    JSON.stringify({ event, data: data ?? {}, ts: Date.now() }),
+        success:   true,
       },
     });
     res.status(202).end();

@@ -125,7 +125,12 @@ export default function Landing() {
         <div className="flex items-center justify-center gap-2 mb-2 text-gray-500">
           <Gamepad2 className="w-4 h-4" /> Forge Platform
         </div>
-        Built with GPT-4.1 · Phaser 3 · Neon PostgreSQL
+        <p className="mb-3">Built with GPT-4.1 · Phaser 3 · Neon PostgreSQL</p>
+        <div className="flex items-center justify-center gap-6 text-xs text-gray-700">
+          <Link to="/privacy" className="hover:text-gray-400 transition-colors">Privacy Policy</Link>
+          <Link to="/terms"   className="hover:text-gray-400 transition-colors">Terms of Service</Link>
+          <a href="mailto:support@forge.dev" className="hover:text-gray-400 transition-colors">Contact</a>
+        </div>
       </footer>
     </div>
   );

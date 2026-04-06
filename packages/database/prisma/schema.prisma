@@ -21,8 +21,10 @@ model User {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  projects          Project[]
-  agentLogs         AgentLog[]
+  projects             Project[]
+  agentLogs            AgentLog[]
+  revenueEvents        RevenueEvent[]
+  stripeConnectAccount StripeConnectAccount?
 
   @@index([email])
 }
@@ -72,10 +74,11 @@ model Project {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
-  agentLogs       AgentLog[]
-  pipelineJobs    PipelineJob[]
-  scoreEntries    ScoreEntry[]
-  levels          Level[]
+  agentLogs            AgentLog[]
+  pipelineJobs         PipelineJob[]
+  scoreEntries         ScoreEntry[]
+  levels               Level[]
+  revenueEvents        RevenueEvent[]
 
   @@index([userId])
   @@index([status])
@@ -220,4 +223,39 @@ model ScoreEntry {
   createdAt   DateTime @default(now())
 
   @@index([projectId, score(sort: Desc)])
+}
+
+// ─────────────────────────────────────────────
+// CREATOR PAYOUTS (spec 18)
+// ─────────────────────────────────────────────
+
+model RevenueEvent {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source         String   // "iap" | "ads" | "subscription"
+  grossAmount    Float
+  storeCut       Float
+  platformShare  Float
+  creatorAmount  Float
+  currency       String   @default("USD")
+  reportedAt     DateTime
+  paidOut        Boolean  @default(false)
+  stripePayoutId String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, paidOut])
+  @@index([projectId])
+}
+
+model StripeConnectAccount {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeAccountId    String   @unique
+  onboardingComplete Boolean  @default(false)
+  payoutsEnabled     Boolean  @default(false)
+  createdAt          DateTime @default(now())
 }

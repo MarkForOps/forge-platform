@@ -1,4 +1,21 @@
 {
+  "lastUpdated": "2026-04-06",
+  "readyForProduction": true,
+  "features": {
+    "genre_engines":          ["runner","platformer","match3","idle","arcade"],
+    "dalle3_thumbnails":      true,
+    "dalle3_backgrounds":     true,
+    "in_game_leaderboard":    true,
+    "public_play_page":       true,
+    "level_editor":           true,
+    "analytics_dashboard":    true,
+    "creator_payouts_stripe": true,
+    "landing_page":           true,
+    "legal_pages":            true,
+    "ci_github_actions":      true,
+    "unit_tests":             true,
+    "deployment_configs":     true
+  },
   "version": "1.0.0",
   "launchDate": null,
   "specsComplete": {

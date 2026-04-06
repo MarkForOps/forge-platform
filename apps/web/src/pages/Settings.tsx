@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Key, User, CreditCard } from "lucide-react";
+import { Key, User, CreditCard, DollarSign } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { ApiKeyModal } from "../components/ui/ApiKeyModal";
+import { EarningsDashboard } from "../components/EarningsDashboard";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
 
@@ -83,17 +84,26 @@ export function Settings() {
         </Card>
 
         {/* OpenAI API Key */}
-        <Card>
+        <Card className="mb-4">
           <div className="flex items-center gap-3 mb-4">
             <Key className="w-4 h-4 text-gray-400" />
             <h2 className="font-semibold text-gray-100 text-sm">OpenAI API Key</h2>
           </div>
           <p className="text-sm text-gray-400 mb-4">
-            Forge uses your own OpenAI key (GPT-4o) to build games. Your key is stored encrypted in the database and never leaves your server.
+            Forge uses your own OpenAI key (GPT-4.1) to build games. Your key is stored encrypted in the database and never leaves your server.
           </p>
           <Button size="sm" variant="secondary" onClick={() => setShowApiKeyModal(true)}>
             <Key className="w-3.5 h-3.5 mr-1.5" /> Configure API Key
           </Button>
+        </Card>
+
+        {/* Earnings / Stripe Connect */}
+        <Card>
+          <div className="flex items-center gap-3 mb-4">
+            <DollarSign className="w-4 h-4 text-gray-400" />
+            <h2 className="font-semibold text-gray-100 text-sm">Creator Earnings</h2>
+          </div>
+          <EarningsDashboard />
         </Card>
       </div>
 
