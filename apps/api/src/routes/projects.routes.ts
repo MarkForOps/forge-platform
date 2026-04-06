@@ -66,6 +66,31 @@ router.delete("/:id", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** PUT /projects/:id/slug — set a custom vanity slug */
+router.put("/:id/slug", requireAuth, async (req, res, next) => {
+  try {
+    const id   = param(req, "id");
+    const slug = (req.body.slug ?? "").toString().toLowerCase().trim();
+
+    // Validate: 3–50 chars, alphanumeric + hyphens, no leading/trailing hyphens
+    if (!/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug)) {
+      return res.status(400).json({
+        error: "Slug must be 3–50 characters: lowercase letters, numbers, and hyphens (no leading/trailing hyphens).",
+      });
+    }
+
+    const project = await prisma.project.findFirst({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Not found" });
+
+    // Check uniqueness
+    const taken = await (prisma.project.findFirst as any)({ where: { slug, NOT: { id } } });
+    if (taken) return res.status(409).json({ error: "That slug is already taken. Try another." });
+
+    await (prisma.project.update as any)({ where: { id }, data: { slug } });
+    res.json({ ok: true, slug });
+  } catch (err) { next(err); }
+});
+
 /** GET /projects/:id/scoring — get scoring config */
 router.get("/:id/scoring", requireAuth, async (req, res, next) => {
   try {

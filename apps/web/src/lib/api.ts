@@ -38,6 +38,8 @@ export const api = {
     client.post(`/projects/${projectId}/pipeline/rebuild`),
   updateProject: (projectId: string, data: { title?: string; description?: string }) =>
     client.patch(`/projects/${projectId}`, data),
+  setSlug: (projectId: string, slug: string) =>
+    client.put<{ ok: boolean; slug: string }>(`/projects/${projectId}/slug`, { slug }),
   getPipelineStatus: (projectId: string) =>
     client.get<PipelineStatus>(`/projects/${projectId}/pipeline/status`),
   getPlayUrl: (projectId: string) =>

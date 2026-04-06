@@ -50,8 +50,8 @@ class MenuScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(CLR_BG);
     // TODO: draw title and brief theme blurb
     this.add.text(W/2, 260, 'GAME TITLE', { fontSize:'44px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
-    this.add.text(W/2, 360, 'Arrow keys / WASD to move', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
-    this.add.text(W/2, 400, 'Space / Up to jump', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
+    this.add.text(W/2, 355, 'Touch D-pad or Arrow keys to move', { fontSize:'16px', color:'#aaa' }).setOrigin(0.5);
+    this.add.text(W/2, 390, 'Touch ▲ or Space / Up to jump', { fontSize:'16px', color:'#aaa' }).setOrigin(0.5);
     this.add.text(W/2, 490, 'Tap or SPACE to Start', { fontSize:'24px', color:CLR_COIN }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.scene.start('Game'));
     this.input.keyboard.on('keydown-SPACE', () => this.scene.start('Game'));
@@ -196,11 +196,14 @@ class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     const dt = delta / 1000;
-    const left  = this.cursors.left.isDown  || this.wasd.left.isDown;
-    const right = this.cursors.right.isDown || this.wasd.right.isDown;
-    const jump  = Phaser.Input.Keyboard.JustDown(this.cursors.up)  ||
-                  Phaser.Input.Keyboard.JustDown(this.cursors.space) ||
-                  Phaser.Input.Keyboard.JustDown(this.wasd.up);
+    const _pad = window.__FORGE_PAD || {};
+    const left  = this.cursors.left.isDown  || this.wasd.left.isDown  || !!_pad.left;
+    const right = this.cursors.right.isDown || this.wasd.right.isDown || !!_pad.right;
+    const _padJump = !!_pad.jump && !this._padJumpPrev;
+    this._padJumpPrev = !!_pad.jump;
+    const jump  = Phaser.Input.Keyboard.JustDown(this.cursors.up)    ||
+                  Phaser.Input.Keyboard.JustDown(this.cursors.space)  ||
+                  Phaser.Input.Keyboard.JustDown(this.wasd.up)        || _padJump;
 
     // Track facing direction and walk frame for sprite animation
     if (left)  { this._facingRight = false; this._walkFrame = (this._walkFrame + delta * 0.008) % 2; }

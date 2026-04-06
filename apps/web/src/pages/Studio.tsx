@@ -471,6 +471,107 @@ function ScoringDesigner({ projectId }: { projectId: string }) {
   );
 }
 
+// ── Slug Editor ──────────────────────────────────────────────────────────────
+function SlugEditor({ projectId, currentSlug }: { projectId: string; currentSlug?: string }) {
+  const WEB_BASE = window.location.origin;
+  const [slug, setSlug]       = useState(currentSlug ?? "");
+  const [saving, setSaving]   = useState(false);
+  const [msg, setMsg]         = useState<{ ok: boolean; text: string } | null>(null);
+  const [copied, setCopied]   = useState(false);
+  const shareUrl = slug ? `${WEB_BASE}/play/${slug}` : `${WEB_BASE}/play/${projectId}`;
+
+  const save = async () => {
+    if (!slug.trim() || saving) return;
+    setSaving(true); setMsg(null);
+    try {
+      await api.setSlug(projectId, slug.trim());
+      setMsg({ ok: true, text: "Saved! Share URL updated." });
+    } catch (e: any) {
+      setMsg({ ok: false, text: e?.response?.data?.error ?? "Failed to save slug." });
+    } finally { setSaving(false); }
+  };
+
+  const copy = () => {
+    navigator.clipboard.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+
+  return (
+    <div className="mt-3 pt-3 border-t border-gray-800">
+      <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1.5">Share URL</p>
+      <div className="flex items-center gap-1.5 mb-2">
+        <code className="flex-1 text-[11px] bg-gray-950 border border-gray-800 rounded-lg px-2 py-1.5 text-violet-300 truncate">
+          {shareUrl}
+        </code>
+        <button onClick={copy} className="px-2 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg transition-colors flex-shrink-0">
+          {copied ? "✓" : "Copy"}
+        </button>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className="text-[11px] text-gray-600">/play/</span>
+        <input
+          value={slug}
+          onChange={e => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 50))}
+          onKeyDown={e => e.key === "Enter" && save()}
+          placeholder="my-cool-game"
+          className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-gray-200 outline-none focus:border-violet-500 min-w-0"
+        />
+        <button onClick={save} disabled={saving || !slug.trim()}
+          className="px-2.5 py-1 bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-xs rounded-lg transition-colors flex-shrink-0">
+          {saving ? "…" : "Set"}
+        </button>
+      </div>
+      {msg && <p className={`text-[11px] mt-1 ${msg.ok ? "text-green-400" : "text-red-400"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
+// ── Publish Content Button (Spec 22) ─────────────────────────────────────────
+function PublishContentButton({ projectId }: { projectId: string }) {
+  const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
+  const [status, setStatus] = useState<{ version: number; publishedAt: string } | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/content/${projectId}/status`, { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.live) setStatus(d.live); })
+      .catch(() => {});
+  }, [projectId]);
+
+  const publish = async () => {
+    setPublishing(true); setMsg(null);
+    try {
+      const r = await fetch(`${API_BASE}/content/${projectId}/publish-current`, {
+        method: "POST", credentials: "include",
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error ?? "Failed");
+      setStatus({ version: d.version, publishedAt: d.publishedAt });
+      setMsg({ ok: true, text: `v${d.version} published! Players get this on next launch.` });
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message });
+    } finally { setPublishing(false); }
+  };
+
+  return (
+    <div className="mt-3 pt-3 border-t border-gray-800">
+      <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1.5">Live Content</p>
+      {status && (
+        <p className="text-[11px] text-gray-500 mb-1.5">
+          Current: <span className="text-green-400">v{status.version}</span> &mdash; {new Date(status.publishedAt).toLocaleDateString()}
+        </p>
+      )}
+      <button onClick={publish} disabled={publishing}
+        className="flex items-center justify-center gap-2 w-full px-4 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-xs transition-colors">
+        {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "📡"}
+        {publishing ? "Publishing…" : status ? "Republish Current State" : "Publish for the First Time"}
+      </button>
+      {msg && <p className={`text-[11px] mt-1 ${msg.ok ? "text-green-400" : "text-red-400"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
 function ExistingProjectStudio({ id }: { id: string }) {
   const { project, isLoading } = useProject(id);
   const [rebuilding, setRebuilding]   = useState(false);
@@ -610,6 +711,8 @@ function ExistingProjectStudio({ id }: { id: string }) {
                   {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                   Rebuild
                 </button>
+                <SlugEditor projectId={project.id} currentSlug={(project as any).slug} />
+                <PublishContentButton projectId={project.id} />
               </div>
             )}
             {(isFailed || isBuilding) && (

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Gamepad2, Share2, Check, ExternalLink, Trophy, Loader2, ArrowLeft } from "lucide-react";
+import { Gamepad2, Share2, Check, ExternalLink, Trophy, Loader2, ArrowLeft, Code2, QrCode } from "lucide-react";
+import QRCode from "qrcode";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -10,18 +11,24 @@ interface GameMeta {
   description: string;
   status: string;
   createdAt: string;
+  ogImageUrl?: string;
   topScores: { playerName: string; score: number }[];
 }
 
 export function PlayPage() {
   const { id } = useParams<{ id: string }>();
-  const [meta, setMeta]       = useState<GameMeta | null>(null);
-  const [error, setError]     = useState("");
-  const [copied, setCopied]   = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [meta, setMeta]         = useState<GameMeta | null>(null);
+  const [error, setError]       = useState("");
+  const [copied, setCopied]     = useState(false);
+  const [embedCopied, setEmbedCopied] = useState(false);
+  const [loading, setLoading]   = useState(true);
+  const [showEmbed, setShowEmbed] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const gameUrl  = `${API_BASE}/games/${id}`;
   const shareUrl = window.location.href;
+  const embedCode = `<iframe src="${gameUrl}" width="480" height="800" frameborder="0" allow="autoplay" title="${meta?.title ?? 'Play'}"></iframe>`;
 
   useEffect(() => {
     fetch(`${API_BASE}/games/${id}/meta`)
@@ -30,11 +37,18 @@ export function PlayPage() {
       .catch(() => { setError("This game doesn't exist or isn't ready yet."); setLoading(false); });
   }, [id]);
 
+  // Generate QR code for the share URL
+  useEffect(() => {
+    QRCode.toDataURL(shareUrl, { width: 160, margin: 1, color: { dark: "#a78bfa", light: "#111827" } })
+      .then(url => setQrDataUrl(url))
+      .catch(() => {});
+  }, [shareUrl]);
+
   const copyLink = () => {
-    navigator.clipboard.writeText(shareUrl).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+  const copyEmbed = () => {
+    navigator.clipboard.writeText(embedCode).then(() => { setEmbedCopied(true); setTimeout(() => setEmbedCopied(false), 2000); });
   };
 
   if (loading) return (
@@ -98,6 +112,18 @@ export function PlayPage() {
 
         {/* Side panel */}
         <aside className="hidden lg:flex flex-col w-72 border-l border-gray-800 bg-gray-900 p-5 gap-6 overflow-y-auto flex-shrink-0">
+          {/* Thumbnail */}
+          {meta?.ogImageUrl && (
+            <div className="rounded-xl overflow-hidden border border-gray-800 bg-gray-950">
+              <img
+                src={meta.ogImageUrl}
+                alt={meta.title}
+                className="w-full object-cover"
+                style={{ maxHeight: "140px" }}
+                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
+              />
+            </div>
+          )}
           {/* About */}
           <div>
             <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">About</h2>
@@ -126,6 +152,37 @@ export function PlayPage() {
               </div>
             </div>
           )}
+
+          {/* Share / QR / Embed */}
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              {qrDataUrl && (
+                <img src={qrDataUrl} alt="QR code" className="w-20 h-20 rounded-lg border border-gray-800 flex-shrink-0" />
+              )}
+              <div className="flex-1 min-w-0">
+                <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                  <QrCode className="w-3 h-3" /> Share
+                </h2>
+                <code className="text-[10px] text-violet-300 break-all leading-relaxed">{shareUrl}</code>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowEmbed(v => !v)}
+              className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-300 transition-colors mb-2"
+            >
+              <Code2 className="w-3 h-3" />
+              {showEmbed ? "Hide embed code" : "Get embed code"}
+            </button>
+            {showEmbed && (
+              <div className="bg-gray-950 rounded-lg border border-gray-800 p-2">
+                <code className="text-[10px] text-gray-400 break-all">{embedCode}</code>
+                <button onClick={copyEmbed}
+                  className="mt-2 w-full text-xs py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-md transition-colors">
+                  {embedCopied ? "✓ Copied!" : "Copy embed code"}
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Build your own CTA */}
           <div className="mt-auto pt-4 border-t border-gray-800">

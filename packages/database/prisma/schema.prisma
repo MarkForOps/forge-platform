@@ -47,6 +47,7 @@ model Project {
   user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   title           String          @default("Untitled Game")
+  slug            String?         @unique  // vanity share slug e.g. "my-cool-game"
   description     String          // Original user prompt
   status          ProjectStatus   @default(PENDING)
   currentStage    Int             @default(0) // 0–7
@@ -239,6 +240,115 @@ model ScoreEntry {
   createdAt   DateTime @default(now())
 
   @@index([projectId, score(sort: Desc)])
+}
+
+// ─────────────────────────────────────────────
+// LEADERBOARDS & PLAYER ACCOUNTS (spec 23)
+// ─────────────────────────────────────────────
+
+/// Lightweight game-side player account — separate from the designer's User model.
+model PlayerAccount {
+  id          String   @id @default(cuid())
+  projectId   String
+  externalId  String                    // Google/Apple/guest unique ID
+  provider    String                    // "google" | "apple" | "guest"
+  displayName String   @default("Player")
+  avatarUrl   String?
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @updatedAt
+
+  scores      LeaderboardEntry[]
+  saveData    PlayerSaveData?
+
+  @@unique([projectId, externalId, provider])
+  @@index([projectId])
+}
+
+/// Cross-device save progress synced via the API.
+model PlayerSaveData {
+  id              String        @id @default(cuid())
+  playerId        String        @unique
+  player          PlayerAccount @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  projectId       String
+
+  levelsCompleted Int[]         @default([])
+  levelStars      Json          @default("{}")
+  totalScore      Int           @default(0)
+  totalPlayTime   Int           @default(0)    // seconds
+  coinsCollected  Int           @default(0)
+  customData      Json          @default("{}")
+
+  updatedAt       DateTime      @updatedAt
+
+  @@index([projectId])
+}
+
+/// Personal-best leaderboard entry — one row per player per scope.
+model LeaderboardEntry {
+  id          String        @id @default(cuid())
+  projectId   String
+  playerId    String
+  player      PlayerAccount @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  scope       String        @default("global")   // "global" | "weekly" | "level-{N}"
+  score       Int
+  metadata    Json          @default("{}")
+  submittedAt DateTime      @default(now())
+
+  @@unique([projectId, playerId, scope])
+  @@index([projectId, scope, score(sort: Desc)])
+  @@index([projectId, submittedAt])
+}
+
+/// Per-game leaderboard settings — activation threshold, weekly reset, display limits.
+model LeaderboardConfig {
+  id                  String  @id @default(cuid())
+  projectId           String  @unique
+  activationThreshold Int     @default(50)
+  isActive            Boolean @default(false)
+  weeklyResetEnabled  Boolean @default(true)
+  maxEntriesShown     Int     @default(100)
+  showNearbyRanks     Int     @default(5)
+
+  @@index([projectId])
+}
+
+// ─────────────────────────────────────────────
+// LIVE CONTENT (spec 22)
+// ─────────────────────────────────────────────
+
+/// Server-driven content published by a designer.
+/// The game fetches this on launch; no rebuild required for content updates.
+model LiveContent {
+  id            String   @id @default(cuid())
+  projectId     String
+  version       Int      @default(1)
+  publishedAt   DateTime @default(now())
+  publishedBy   String                       // userId
+
+  levels        Json                         // level tile data array
+  config        Json                         // physics / scoring constants
+  assetManifest Json                         // key → URL map for sprites / audio
+  strings       Json                         // in-game text / localisation
+
+  isActive      Boolean  @default(true)
+
+  @@index([projectId, isActive])
+  @@index([projectId, version])
+}
+
+/// One draft per project — editable without affecting live players.
+model ContentDraft {
+  id            String   @id @default(cuid())
+  projectId     String   @unique
+  levels        Json
+  config        Json
+  assetManifest Json
+  strings       Json
+  lastEditedAt  DateTime @updatedAt
+  lastEditedBy  String
+
+  @@index([projectId])
 }
 
 // ─────────────────────────────────────────────

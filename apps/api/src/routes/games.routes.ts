@@ -11,8 +11,9 @@ const router = Router();
 /** GET /games/:id — serve the playable game HTML (public, no auth) */
 router.get("/:id", async (req, res, next) => {
   try {
-    const project = await prisma.project.findUnique({
-      where: { id: req.params.id },
+    const idOrSlug = req.params.id;
+    const project = await (prisma.project.findFirst as any)({
+      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
       select: { gamePath: true, status: true, title: true },
     });
 
@@ -54,9 +55,10 @@ router.get("/:id/levels", async (req, res, next) => {
 /** GET /games/:id/meta — public game metadata (for share page) */
 router.get("/:id/meta", async (req, res, next) => {
   try {
-    const project = await prisma.project.findUnique({
-      where: { id: req.params.id },
-      select: { id: true, title: true, description: true, status: true, createdAt: true },
+    const idOrSlug = req.params.id;
+    const project = await (prisma.project.findFirst as any)({
+      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      select: { id: true, title: true, description: true, status: true, createdAt: true, slug: true },
     });
 
     if (!project || !["READY", "PUBLISHED"].includes(project.status ?? "")) {
@@ -70,7 +72,11 @@ router.get("/:id/meta", async (req, res, next) => {
       select: { playerName: true, score: true },
     });
 
-    res.json({ ...project, topScores });
+    // Provide an OG image URL — background image if it exists (public route, no auth)
+    const API_BASE  = process.env.API_URL ?? "http://localhost:3000";
+    const ogImageUrl = `${API_BASE}/projects/${req.params.id}/pipeline/background`;
+
+    res.json({ ...project, topScores, ogImageUrl });
   } catch (err) { next(err); }
 });
 

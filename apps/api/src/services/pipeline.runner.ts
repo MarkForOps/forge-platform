@@ -263,11 +263,18 @@ List any critical issues found. If the code looks functional, say "QA PASS".`,
 async function stage5_Build(
   projectId: string, userId: string, gdd: string, gameCode: string,
 ): Promise<string> {
-  let title = "My Game";
-  try { title = JSON.parse(gdd).title ?? title; } catch {}
+  let title       = "My Game";
+  let description = "";
+  try {
+    const parsed = JSON.parse(gdd);
+    title       = parsed.title    ?? title;
+    description = parsed.tagline  ?? parsed.shortDescription ?? parsed.description ?? "";
+  } catch {}
 
   const API_BASE = process.env.API_URL ?? "http://localhost:3000";
   const hasBg    = fs.existsSync(bgPath(projectId));
+  const publicUrl  = `${API_BASE}/games/${projectId}`;
+  const ogImageUrl = hasBg ? `${API_BASE}/projects/${projectId}/pipeline/background` : "";
 
   const forgeGlobals = `
 window.FORGE_BG_URL = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
@@ -386,18 +393,72 @@ window.ForgeAnalytics.event('session_start',{ts:Date.now()});
 // ─────────────────────────────────────────────────────────────
 `;
 
+  const virtualGamepad = `
+// ── VIRTUAL GAMEPAD (touch devices only) ─────────────────────────────────────
+window.__FORGE_PAD = { left: false, right: false, jump: false };
+(function() {
+  if (!('ontouchstart' in window)) return;
+  var pad = window.__FORGE_PAD;
+  var s = document.createElement('style');
+  s.textContent = [
+    '#fg-pad{position:fixed;bottom:0;left:0;right:0;height:130px;',
+    'display:flex;justify-content:space-between;align-items:flex-end;',
+    'padding:0 24px 24px;z-index:999;pointer-events:none;}',
+    '#fg-pad-dirs{display:flex;gap:10px;}',
+    '.fg-pad-btn{width:70px;height:70px;border-radius:50%;',
+    'background:rgba(255,255,255,0.18);border:2.5px solid rgba(255,255,255,0.45);',
+    'display:flex;align-items:center;justify-content:center;',
+    'font-size:26px;color:rgba(255,255,255,0.85);',
+    'pointer-events:all;touch-action:none;user-select:none;',
+    '-webkit-tap-highlight-color:transparent;transition:background 0.08s;}',
+    '.fg-pad-btn.active{background:rgba(255,255,255,0.38);}',
+  ].join('');
+  document.head.appendChild(s);
+  var el = document.createElement('div');
+  el.id = 'fg-pad';
+  el.innerHTML = '<div id="fg-pad-dirs">'
+    + '<div class="fg-pad-btn" id="fg-btn-left">&#9664;</div>'
+    + '<div class="fg-pad-btn" id="fg-btn-right">&#9654;</div>'
+    + '</div>'
+    + '<div class="fg-pad-btn" id="fg-btn-jump">&#9650;</div>';
+  document.body.appendChild(el);
+  function bind(id, key) {
+    var b = document.getElementById(id);
+    function on(e) { e.preventDefault(); e.stopPropagation(); pad[key]=true;  b.classList.add('active'); }
+    function off(e){ e.preventDefault(); e.stopPropagation(); pad[key]=false; b.classList.remove('active'); }
+    b.addEventListener('touchstart',  on,  {passive:false});
+    b.addEventListener('touchend',    off, {passive:false});
+    b.addEventListener('touchcancel', off, {passive:false});
+  }
+  bind('fg-btn-left',  'left');
+  bind('fg-btn-right', 'right');
+  bind('fg-btn-jump',  'jump');
+})();
+// ─────────────────────────────────────────────────────────────────────────────
+`;
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>${title}</title>
+  ${description ? `<meta name="description" content="${description.replace(/"/g, '&quot;')}">` : ""}
+  <!-- Open Graph -->
+  <meta property="og:type"        content="website">
+  <meta property="og:url"         content="${publicUrl}">
+  <meta property="og:title"       content="${title.replace(/"/g, '&quot;')}">
+  ${description ? `<meta property="og:description" content="${description.replace(/"/g, '&quot;')}">` : ""}
+  ${ogImageUrl  ? `<meta property="og:image"       content="${ogImageUrl}">` : ""}
+  <!-- Twitter Card -->
+  <meta name="twitter:card"        content="${ogImageUrl ? "summary_large_image" : "summary"}">
+  <meta name="twitter:title"       content="${title.replace(/"/g, '&quot;')}">
+  ${description ? `<meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}">` : ""}
+  ${ogImageUrl  ? `<meta name="twitter:image"       content="${ogImageUrl}">` : ""}
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; overflow: hidden; touch-action: none; }
     body { display: flex; justify-content: center; align-items: center; }
-    /* Virtual resolution: game is always 480×800 logical pixels.
-       The canvas scales to fill the screen while preserving aspect ratio. */
     canvas {
       display: block;
       width: min(100vw, calc(100vh * 480 / 800)) !important;
@@ -410,6 +471,8 @@ window.ForgeAnalytics.event('session_start',{ts:Date.now()});
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
   <!-- Forge globals: bg url, analytics, score overlay, levels url -->
   <script>${forgeGlobals}</script>
+  <!-- Virtual gamepad: injects D-pad buttons on touch devices, sets window.__FORGE_PAD -->
+  <script>${virtualGamepad}</script>
   <!-- Level pre-fetch (top-level await in ES module) then game code -->
   <script type="module">
 if (window.FORGE_LEVELS_URL) {

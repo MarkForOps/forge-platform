@@ -17,6 +17,8 @@ import { scoresRouter }   from "./routes/scores.routes";
 import { analyticsRouter }from "./routes/analytics.routes";
 import { gamesRouter }    from "./routes/games.routes";
 import { levelsRouter }   from "./routes/levels.routes";
+import { contentRouter }     from "./routes/content.routes";
+import { leaderboardRouter } from "./routes/leaderboard.routes";
 import { errorHandler }   from "./middleware/errorHandler";
 import { rateLimit }      from "./middleware/rateLimit";
 
@@ -62,6 +64,8 @@ export function createApp() {
   app.use("/analytics", analyticsRouter);
   app.use("/games",     gamesRouter);
   app.use("/projects/:projectId/levels", levelsRouter);
+  app.use("/content",     contentRouter);
+  app.use("/leaderboard", leaderboardRouter);
 
   app.get("/health", (_req, res) => res.json({ status: "ok", ts: new Date().toISOString() }));
   app.get("/.well-known/appspecific/com.chrome.devtools.json", (_req, res) => res.json({}));
