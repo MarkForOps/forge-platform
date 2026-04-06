@@ -38,7 +38,7 @@ export function AppShell({ children }: AppShellProps) {
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 flex flex-col gap-1">
           <NavLink to="/dashboard"  icon={<LayoutDashboard className="w-4 h-4" />}>Dashboard</NavLink>
-          <NavLink to="/studio"     icon={<Zap className="w-4 h-4" />}>New Game</NavLink>
+          <NavLink to="/studio"     icon={<Zap className="w-4 h-4" />} exact>New Game</NavLink>
           <NavLink to="/analytics"  icon={<BarChart2 className="w-4 h-4" />}>Analytics</NavLink>
           <NavLink to="/settings"   icon={<Settings className="w-4 h-4" />}>Settings</NavLink>
         </nav>
@@ -71,8 +71,10 @@ export function AppShell({ children }: AppShellProps) {
   );
 }
 
-function NavLink({ to, icon, children }: { to: string; icon: React.ReactNode; children: React.ReactNode }) {
-  const isActive = window.location.pathname.startsWith(to);
+function NavLink({ to, icon, exact, children }: { to: string; icon: React.ReactNode; exact?: boolean; children: React.ReactNode }) {
+  const isActive = exact
+    ? window.location.pathname === to
+    : window.location.pathname.startsWith(to);
   return (
     <Link
       to={to}
