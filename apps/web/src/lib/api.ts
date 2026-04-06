@@ -103,6 +103,12 @@ export const api = {
   },
   getAudio: (projectId: string) => client.get(`/projects/${projectId}`).then(r => (r.data?.customAssets?.audio ?? {})),
 
+  // Store assets (Spec 24)
+  generateStoreAssets: (projectId: string) =>
+    client.post(`/projects/${projectId}/store/generate`),
+  getStoreStatus: (projectId: string) =>
+    client.get(`/projects/${projectId}/store/status`),
+
   // Splash image
   uploadSplashImage: (projectId: string, file: File) => {
     const form = new FormData();

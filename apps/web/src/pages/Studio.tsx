@@ -842,10 +842,10 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "platforms", "splash", "scoring"] as const).map(tab => (
+              {(["assets", "platforms", "splash", "scoring", "store"] as const).map(tab => (
                 <button key={tab} onClick={() => setRightTab(tab as any)}
                   className={`px-3 py-2 text-xs font-medium capitalize transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
-                  {tab === "assets" ? "🎨 Art Assets" : tab === "platforms" ? "📱 Platforms" : tab === "splash" ? "🎬 Splash" : "⭐ Scoring"}
+                  {tab === "assets" ? "🎨 Art Assets" : tab === "platforms" ? "📱 Platforms" : tab === "splash" ? "🎬 Splash" : tab === "scoring" ? "⭐ Scoring" : "📸 Store"}
                 </button>
               ))}
             </div>
@@ -856,6 +856,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
             )}
             {rightTab === "splash"    && <SplashEditor projectId={project.id} gameTitle={project.title} />}
             {rightTab === "scoring"   && <ScoringDesigner projectId={project.id} />}
+            {rightTab === "store"     && <StoreAssets projectId={project.id} />}
 
             {isBuilding && (
               <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm border-t border-gray-800 pt-4">
@@ -866,6 +867,121 @@ function ExistingProjectStudio({ id }: { id: string }) {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+// ── Store Assets (Spec 24) ───────────────────────────────────────────────────
+const SS_SIZE_GROUPS = [
+  { label: "iPhone 6.9\"",  key: "iphone_6_9" },
+  { label: "iPhone 6.5\"",  key: "iphone_6_5" },
+  { label: "Android Phone", key: "android_phone" },
+  { label: "Feature Graphic", key: "android_feature" },
+] as const;
+
+function StoreAssets({ projectId }: { projectId: string }) {
+  const [generating, setGenerating] = useState(false);
+  const [screenshots, setScreenshots] = useState<{ filename: string; url: string }[]>([]);
+  const [icons, setIcons] = useState<{ filename: string; url: string }[]>([]);
+  const [generated, setGenerated] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = () =>
+    api.getStoreStatus(projectId)
+      .then(r => {
+        setGenerated(r.data.generated);
+        setScreenshots(r.data.screenshots ?? []);
+        setIcons(r.data.icons ?? []);
+      })
+      .catch(() => {});
+
+  useEffect(() => { refresh(); }, [projectId]);
+
+  const generate = async () => {
+    setGenerating(true); setError(null);
+    try {
+      await api.generateStoreAssets(projectId);
+      await refresh();
+    } catch (e: any) {
+      setError(e?.response?.data?.error ?? e?.message ?? "Generation failed");
+    }
+    setGenerating(false);
+  };
+
+  // Group screenshots by slot number
+  const slots = [1,2,3,4,5].map(slot => ({
+    slot,
+    items: screenshots.filter(s => s.filename.startsWith(`slot${slot}_`)),
+  }));
+
+  // Key icon sizes to preview
+  const previewIcons = icons.filter(i => ["icon-1024.png","icon-180.png","icon-57.png","icon-512.png","icon-192.png"].includes(i.filename));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <span className="text-lg">📸</span>
+        <h2 className="text-sm font-semibold text-gray-300">Store Marketing Assets</h2>
+      </div>
+      <p className="text-xs text-gray-500">
+        Generates App Store and Play Store marketing screenshots (5 slots × 4 device sizes) and icon size variants from your uploaded background art + GDD.
+      </p>
+
+      <button onClick={generate} disabled={generating}
+        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-sm font-medium transition-colors">
+        {generating ? <><Loader2 className="w-4 h-4 animate-spin" /> Generating screenshots…</> : <><RefreshCw className="w-4 h-4" /> {generated ? "Re-generate" : "Generate Store Assets"}</>}
+      </button>
+      {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{error}</p>}
+
+      {generated && (
+        <>
+          {/* Screenshot slots */}
+          {slots.filter(s => s.items.length > 0).map(({ slot, items }) => (
+            <div key={slot} className="border border-gray-800 rounded-xl overflow-hidden">
+              <div className="px-3 py-2 bg-gray-900 text-xs font-medium text-gray-300">
+                Screenshot {slot} of 5
+              </div>
+              <div className="p-3 grid grid-cols-2 gap-2 bg-gray-900/30">
+                {items.slice(0, 4).map(item => (
+                  <a key={item.filename} href={item.url} target="_blank" rel="noreferrer"
+                    className="block rounded-lg overflow-hidden border border-gray-700 hover:border-violet-500/60 transition-colors">
+                    <img src={item.url} alt={item.filename}
+                      className="w-full object-cover aspect-[9/19]" style={{ maxHeight: 140 }}
+                      onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                    <p className="text-[9px] text-gray-600 text-center py-1 truncate px-1">{item.filename}</p>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {/* Icon preview */}
+          {previewIcons.length > 0 && (
+            <div className="border border-gray-800 rounded-xl overflow-hidden">
+              <div className="px-3 py-2 bg-gray-900 text-xs font-medium text-gray-300">App Icon Sizes</div>
+              <div className="p-3 flex items-end gap-3 flex-wrap bg-gray-900/30">
+                {previewIcons.map(icon => {
+                  const sz = parseInt(icon.filename.replace("icon-","").replace(".png",""));
+                  const px = Math.max(20, Math.min(80, Math.round(sz * 0.07)));
+                  return (
+                    <a key={icon.filename} href={icon.url} target="_blank" rel="noreferrer"
+                      className="flex flex-col items-center gap-1 hover:opacity-80 transition-opacity">
+                      <img src={icon.url} alt={icon.filename} className="rounded-lg border border-gray-700"
+                        style={{ width: px, height: px }}
+                        onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                      <span className="text-[9px] text-gray-600">{sz}px</span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <p className="text-[11px] text-gray-600 text-center">
+            Click any image to open at full size · All sizes available — {screenshots.length} screenshots, {icons.length} icon sizes
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
