@@ -24,7 +24,12 @@ export function createApp() {
   const app = express();
 
   app.use("/webhooks", express.raw({ type: "application/json" }));
-  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+  app.use(helmet({
+    contentSecurityPolicy:      false,   // handled by Vercel headers on the frontend
+    crossOriginEmbedderPolicy:  false,   // allow embedding in iframes (game play page)
+    crossOriginResourcePolicy:  { policy: "cross-origin" }, // allow frontend to load API images
+    crossOriginOpenerPolicy:    { policy: "same-origin-allow-popups" },
+  }));
 
   // Allow requests from the configured frontend origin (Vercel in prod, localhost in dev).
   // The "none" SameSite cookie requires credentials:true + an explicit origin (not "*").

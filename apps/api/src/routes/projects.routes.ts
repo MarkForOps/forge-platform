@@ -69,12 +69,12 @@ router.delete("/:id", requireAuth, async (req, res, next) => {
 /** GET /projects/:id/scoring — get scoring config */
 router.get("/:id/scoring", requireAuth, async (req, res, next) => {
   try {
-    const project = await prisma.project.findFirst({
+    // Fetch full project row (avoids Prisma type errors from new columns with stale client)
+    const project = await (prisma.project.findFirst as any)({
       where: { id: param(req, "id"), userId: req.userId! },
-      select: { scoringConfig: true } as any,
     });
     if (!project) return res.status(404).json({ error: "Not found" });
-    res.json({ scoringConfig: (project as any).scoringConfig ?? defaultScoringConfig() });
+    res.json({ scoringConfig: project.scoringConfig ?? defaultScoringConfig() });
   } catch (err) { next(err); }
 });
 
@@ -83,9 +83,10 @@ router.put("/:id/scoring", requireAuth, async (req, res, next) => {
   try {
     const { scoringConfig } = req.body;
     if (!scoringConfig) return res.status(400).json({ error: "scoringConfig required" });
-    await prisma.project.update({
+    // Use raw update to avoid stale-client type errors on new columns
+    await (prisma.project.update as any)({
       where: { id: param(req, "id") },
-      data: { scoringConfig } as any,
+      data: { scoringConfig },
     });
     res.json({ ok: true });
   } catch (err) { next(err); }
