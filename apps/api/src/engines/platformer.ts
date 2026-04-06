@@ -10,6 +10,7 @@ STRICT RULES — violating any of these will break the game:
 - Use coloured shapes for all entities. The preload() method already handles custom sprites — do NOT remove it.
 - Must include: player movement + variable jump, enemies, coins, 3 lives, level win condition.
 - Keep buildLevelFromTiles() and the FORGE_LEVEL_DATA check in buildLevel() intact.
+- Do NOT remove or modify ColdOpenScene, SaveManager, DailyReward, or LevelCompleteScene — they are pre-built retention systems.
 
 CUSTOM SPRITES — window.FORGE_SPRITES is pre-populated with uploaded art URLs:
   { player: { idle, walk, jump }, enemy: { idle }, background: { layer1 } }
@@ -48,6 +49,193 @@ const CLR_GOAL    = '#4cc9f0';
 
 function hexN(h) { return parseInt(h.replace('#',''), 16); }
 
+// ── SAVE MANAGER ──────────────────────────────────────────────────────────────
+const SaveManager = {
+  KEY: 'forge_save',
+  get() { try { return JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch { return {}; } },
+  set(data) { try { const s = this.get(); localStorage.setItem(this.KEY, JSON.stringify({...s,...data})); } catch {} },
+  getLevelStars(idx) { return ((this.get().levelStars) || [])[idx] || 0; },
+  setLevelStars(idx, stars) {
+    const s = this.get(); const ls = s.levelStars || [];
+    if (stars > (ls[idx] || 0)) { ls[idx] = stars; this.set({ levelStars: ls }); }
+  },
+  getTotalStars() { return ((this.get().levelStars) || []).reduce((a,b) => a+b, 0); },
+};
+
+// ── DAILY REWARD ──────────────────────────────────────────────────────────────
+const DailyReward = {
+  KEY: 'forge_daily',
+  REWARDS: [
+    { day:1, label:'50 coins',      coins:50  },
+    { day:2, label:'100 coins',     coins:100 },
+    { day:3, label:'Level hint',    coins:0   },
+    { day:4, label:'150 coins',     coins:150 },
+    { day:5, label:'200 coins',     coins:200 },
+    { day:6, label:'2 level hints', coins:0   },
+    { day:7, label:'Extra life! 🎉', coins:0  },
+  ],
+  check() {
+    const s = this._s(); const now = Date.now();
+    if (!s.lastClaim) return this.REWARDS[0];
+    const daysSince = Math.floor((now - s.lastClaim) / 86400000);
+    if (daysSince < 1) return null;
+    const day = daysSince === 1 ? (s.streakDay % 7) + 1 : 1;
+    return this.REWARDS[day - 1];
+  },
+  claim() {
+    const r = this.check(); if (!r) return null;
+    localStorage.setItem(this.KEY, JSON.stringify({ lastClaim: Date.now(), streakDay: r.day }));
+    if (r.coins) { const sv = SaveManager.get(); SaveManager.set({ coins: (sv.coins||0)+r.coins }); }
+    return r;
+  },
+  _s() { try { return JSON.parse(localStorage.getItem(this.KEY)||'{}'); } catch { return {}; } },
+};
+
+// ── COLD OPEN ─────────────────────────────────────────────────────────────────
+class ColdOpenScene extends Phaser.Scene {
+  constructor() { super('ColdOpen'); }
+  create() {
+    // Skip immediately if already seen
+    if (localStorage.getItem('forge_cold_open_seen')) { this.scene.start('Menu'); return; }
+    localStorage.setItem('forge_cold_open_seen', '1');
+
+    this.cameras.main.setBackgroundColor(CLR_BG);
+    this._phase = 'fade-in';
+    this._t = 0;
+    this._hasSkip = false;
+
+    // World + character graphics
+    this.gfx = this.add.graphics();
+    this.overlay = this.add.graphics().setDepth(15);
+
+    // Background sprite (same as GameScene)
+    if (this.textures.exists('spr_bg'))
+      this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
+
+    // Player sprite (idle pose)
+    this._plrSpr = this.textures.exists('spr_player')
+      ? this.add.image(W*0.3, H*0.75-40, 'spr_player').setDepth(5).setDisplaySize(40,58)
+      : null;
+
+    // Enemy for story beat
+    this._storyEnemySpr = this.textures.exists('spr_enemy')
+      ? this.add.image(W+100, H*0.35, 'spr_enemy').setDepth(6).setDisplaySize(60,60).setFlipX(true).setVisible(false)
+      : null;
+
+    // "TAP TO START" prompt
+    this._startTxt = this.add.text(W/2, H*0.58, 'TAP TO START', { fontSize:'22px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5).setAlpha(0).setDepth(20);
+    this._chevron  = this.add.text(W/2, H*0.58+36, '▼', { fontSize:'24px', color:'#fff' }).setOrigin(0.5).setAlpha(0).setDepth(20);
+
+    // Skip button (subtle, appears after 3s)
+    this._skipTxt = this.add.text(W-20, H-20, 'Skip →', { fontSize:'13px', color:'rgba(255,255,255,0.4)' }).setOrigin(1,1).setAlpha(0).setDepth(20);
+
+    this._worldX = 200; // parallax scroll offset
+
+    this.input.on('pointerdown', () => this._handleTap());
+    this.input.keyboard.on('keydown-SPACE', () => this._handleTap());
+    this.input.keyboard.on('keydown-ENTER', () => this._handleTap());
+  }
+
+  _handleTap() {
+    if (this._phase === 'input-prompt' || this._hasSkip) this._end();
+  }
+
+  _transition(next) { this._phase = next; this._t = 0; }
+
+  _end() {
+    window.ForgeAudio && window.ForgeAudio.stopMusic();
+    this.scene.start('Game', { levelIndex:0, lives:3, score:0 });
+  }
+
+  preload() {
+    // Re-use sprites that were loaded in GameScene's preload — they share the texture cache.
+    // We declare them here so the ColdOpen can reference them.
+    const S = window.FORGE_SPRITES || {};
+    if (S.player && S.player.idle && !this.textures.exists('spr_player'))
+      this.load.image('spr_player', S.player.idle);
+    if (S.enemy && S.enemy.idle && !this.textures.exists('spr_enemy'))
+      this.load.image('spr_enemy', S.enemy.idle);
+    if (S.background && S.background.layer1 && !this.textures.exists('spr_bg'))
+      this.load.image('spr_bg', S.background.layer1);
+  }
+
+  update(_, delta) {
+    const dt = delta / 1000;
+    this._t += dt;
+
+    switch (this._phase) {
+      case 'fade-in':
+        if (this._t > 1.5) this._transition('world-reveal');
+        break;
+      case 'world-reveal':
+        this._worldX = Math.max(0, this._worldX - 30 * dt);
+        if (this._t > 2.0) this._transition('story-beat');
+        break;
+      case 'story-beat':
+        if (this._t > 3.0) this._transition('input-prompt');
+        break;
+      case 'input-prompt':
+        if (this._t > 8.0) this._end();
+        break;
+    }
+
+    if (!this._hasSkip && this._t > 3.0) { this._hasSkip = true; this._skipTxt.setAlpha(1); }
+
+    this._draw();
+  }
+
+  _draw() {
+    const G = this.gfx;
+    G.clear();
+
+    // Sky
+    G.fillStyle(0x0f2a4a); G.fillRect(0, 0, W, H*0.6);
+    G.fillStyle(0x1a4a7a); G.fillRect(0, H*0.4, W, H*0.2);
+    // Ground
+    G.fillStyle(0x3a7a35); G.fillRect(0, H*0.75, W, H*0.25);
+    G.fillStyle(0x6a8a55); G.fillRect(0, H*0.75, W, 4);
+
+    // Player bob
+    const bob = Math.sin(this._t * 2) * 4;
+    const startle = this._phase === 'story-beat' ? -Math.abs(Math.sin(this._t * 8)) * 20 : 0;
+    const py = H*0.75 - 40 + bob + startle;
+    if (this._plrSpr) {
+      this._plrSpr.setPosition(W*0.3 + 20, py + 29);
+    } else {
+      G.fillStyle(hexN(CLR_PLAYER)); G.fillRect(W*0.3, py, 36, 58);
+    }
+
+    // Story beat: enemy sweeps across
+    if (this._phase === 'story-beat') {
+      const sx = W + 100 - this._t * 300;
+      const sy = H*0.35 + Math.sin(this._t * 4) * 30;
+      if (this._storyEnemySpr) {
+        this._storyEnemySpr.setVisible(true).setPosition(sx, sy);
+      } else {
+        G.fillStyle(hexN(CLR_ENEMY)); G.fillRect(sx, sy, 60, 60);
+      }
+    } else if (this._storyEnemySpr) {
+      this._storyEnemySpr.setVisible(false);
+    }
+
+    // Fade-in overlay
+    this.overlay.clear();
+    if (this._phase === 'fade-in') {
+      this.overlay.fillStyle(0x000000, Math.max(0, 1 - this._t / 1.5));
+      this.overlay.fillRect(0, 0, W, H);
+    }
+
+    // Pulsing prompt
+    const pulse = 0.7 + 0.3 * Math.sin(this._t * 3);
+    if (this._phase === 'input-prompt') {
+      this._startTxt.setAlpha(pulse);
+      this._chevron.setAlpha(pulse).setY(H*0.58 + 36 + Math.sin(this._t * 3) * 5);
+    } else {
+      this._startTxt.setAlpha(0); this._chevron.setAlpha(0);
+    }
+  }
+}
+
 // ── MENU ──────────────────────────────────────────────────────────────────────
 class MenuScene extends Phaser.Scene {
   constructor() { super('Menu'); }
@@ -58,8 +246,35 @@ class MenuScene extends Phaser.Scene {
     this.add.text(W/2, 355, 'Touch D-pad or Arrow keys to move', { fontSize:'16px', color:'#aaa' }).setOrigin(0.5);
     this.add.text(W/2, 390, 'Touch ▲ or Space / Up to jump', { fontSize:'16px', color:'#aaa' }).setOrigin(0.5);
     this.add.text(W/2, 490, 'Tap or SPACE to Start', { fontSize:'24px', color:CLR_COIN }).setOrigin(0.5);
-    this.input.on('pointerdown', () => this.scene.start('Game'));
-    this.input.keyboard.on('keydown-SPACE', () => this.scene.start('Game'));
+
+    // ── Daily Reward popup ───────────────────────────────────────────────────
+    const reward = DailyReward.check();
+    this._rewardOpen = !!reward;
+    if (reward) {
+      const popY = H - 190;
+      const popBg = this.add.graphics();
+      popBg.fillStyle(0x0a2010, 0.95); popBg.fillRoundedRect(36, popY, W-72, 150, 12);
+      popBg.lineStyle(2, 0xffd700, 1); popBg.strokeRoundedRect(36, popY, W-72, 150, 12);
+      this.add.text(W/2, popY+20, '🎁  Daily Reward — Day ' + reward.day, { fontSize:'15px', color:'#ffd700', fontStyle:'bold' }).setOrigin(0.5);
+      this.add.text(W/2, popY+52, reward.label, { fontSize:'22px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
+      const claimBtn = this.add.text(W/2-55, popY+100, '✓ Claim', { fontSize:'15px', color:'#fff', backgroundColor:'#22c55e', padding:{x:18,y:8} }).setOrigin(0.5).setInteractive({ useHandCursor:true });
+      const laterBtn = this.add.text(W/2+55, popY+100, 'Later', { fontSize:'15px', color:'#aaa', backgroundColor:'rgba(255,255,255,0.1)', padding:{x:14,y:8} }).setOrigin(0.5).setInteractive({ useHandCursor:true });
+      const closeAll = () => {
+        this._rewardOpen = false;
+        popBg.setAlpha(0); claimBtn.setAlpha(0); laterBtn.setAlpha(0);
+        [popBg, claimBtn, laterBtn].forEach(o => o.destroy && o.destroy());
+      };
+      claimBtn.on('pointerdown', () => {
+        DailyReward.claim();
+        closeAll();
+        this.add.text(W/2, H-120, '+' + reward.label + '  ✓', { fontSize:'16px', color:'#ffd700' }).setOrigin(0.5);
+      });
+      laterBtn.on('pointerdown', closeAll);
+    }
+
+    // Guard: don't start game while reward popup is open
+    this.input.on('pointerdown', () => { if (!this._rewardOpen) this.scene.start('Game'); });
+    this.input.keyboard.on('keydown-SPACE', () => { if (!this._rewardOpen) this.scene.start('Game'); });
   }
 }
 
@@ -409,20 +624,120 @@ class GameScene extends Phaser.Scene {
   }
 }
 
-// ── LEVEL COMPLETE INTERSTITIAL ───────────────────────────────────────────────
+// ── LEVEL COMPLETE INTERSTITIAL — with stars + next-level teaser ──────────────
 class LevelCompleteScene extends Phaser.Scene {
   constructor() { super('LevelComplete'); }
-  init(d) { this.levelIndex = d.levelIndex; this.nextIdx = d.nextIdx; this.score = d.score; this.lives = d.lives; }
+
+  init(d) {
+    this.levelIndex = d.levelIndex; this.nextIdx = d.nextIdx;
+    this.score = d.score;          this.lives  = d.lives;
+    // Stars: 1★ for any finish, 2★ for decent score, 3★ for great score
+    const s = this.score;
+    this.stars = s >= 350 ? 3 : s >= 150 ? 2 : 1;
+    SaveManager.setLevelStars(this.levelIndex, this.stars);
+  }
+
   create() {
     this.cameras.main.setBackgroundColor('#001220');
-    this.add.text(W/2, 220, 'LEVEL COMPLETE!', { fontSize:'38px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
-    this.add.text(W/2, 310, 'Score: ' + this.score, { fontSize:'26px', color:'#fff' }).setOrigin(0.5);
-    const total = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
-    this.add.text(W/2, 360, 'Level ' + (this.nextIdx + 1) + ' of ' + total, { fontSize:'20px', color:'#aaa' }).setOrigin(0.5);
-    this.add.text(W/2, 480, 'Tap to continue', { fontSize:'22px', color:CLR_GOAL }).setOrigin(0.5);
+    this._t = 0; this._phase = 'stars';
+
+    this.add.text(W/2, 110, 'LEVEL COMPLETE!', { fontSize:'34px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 165, 'Score: ' + this.score, { fontSize:'22px', color:'#fff' }).setOrigin(0.5);
+
+    // ── Animated stars ───────────────────────────────────────────────────────
+    const total = SaveManager.getTotalStars();
+    this._starTxts = [];
+    const starX = [-72, 0, 72];
+    for (let i = 0; i < 3; i++) {
+      const filled = i < this.stars;
+      const t = this.add.text(W/2 + starX[i], 240, '★', {
+        fontSize:'52px', color: filled ? '#FFD700' : 'rgba(255,255,255,0.18)'
+      }).setOrigin(0.5).setScale(0.3);
+      this._starTxts.push(t);
+    }
+    this.add.text(W/2, 296, 'Total: ' + total + '★', { fontSize:'13px', color:'rgba(255,255,255,0.4)' }).setOrigin(0.5);
+
+    // ── Next-level teaser (hidden until phase='teaser') ──────────────────────
+    this._nextLbl    = this.add.text(W/2, 344, 'NEXT LEVEL', { fontSize:'13px', color:'#fbbf24', fontStyle:'bold' }).setOrigin(0.5).setAlpha(0);
+    this._teaserGfx  = this.add.graphics().setAlpha(0);
+    this._teaserLbl  = this.add.text(W/2, 514, '', { fontSize:'13px', color:'rgba(255,255,255,0.55)' }).setOrigin(0.5).setAlpha(0);
+
+    // ── Buttons (hidden until phase='buttons') ───────────────────────────────
+    this._btn1 = this.add.text(W/2, 648, 'Next Level →', {
+      fontSize:'19px', color:'#fff', backgroundColor:'#ff5c35', padding:{x:28,y:14}
+    }).setOrigin(0.5).setAlpha(0).setInteractive({ useHandCursor:true });
+    this._btn2 = this.add.text(W/2, 718, 'Menu', {
+      fontSize:'16px', color:'rgba(255,255,255,0.7)', backgroundColor:'rgba(255,255,255,0.1)', padding:{x:22,y:10}
+    }).setOrigin(0.5).setAlpha(0).setInteractive({ useHandCursor:true });
+
     const self = this;
-    this.input.on('pointerdown', () => self.scene.start('Game', { levelIndex: self.nextIdx, score: self.score, lives: self.lives }));
-    this.time.delayedCall(5000, () => { if (self.scene.isActive('LevelComplete')) self.scene.start('Game', { levelIndex: self.nextIdx, score: self.score, lives: self.lives }); });
+    this._btn1.on('pointerdown', () => self.scene.start('Game', { levelIndex:self.nextIdx, score:self.score, lives:self.lives }));
+    this._btn2.on('pointerdown', () => self.scene.start('Menu'));
+    this.input.on('pointerdown', () => {
+      if (self._phase === 'buttons')
+        self.scene.start('Game', { levelIndex:self.nextIdx, score:self.score, lives:self.lives });
+    });
+
+    // Auto-advance after 14 s
+    this.time.delayedCall(14000, () => {
+      if (self.scene.isActive('LevelComplete'))
+        self.scene.start('Game', { levelIndex:self.nextIdx, score:self.score, lives:self.lives });
+    });
+  }
+
+  update(_, delta) {
+    this._t += delta / 1000;
+    const starDelays = [0, 0.35, 0.7];
+    for (let i = 0; i < 3; i++) {
+      const elapsed = this._t - starDelays[i];
+      if (elapsed > 0) {
+        const bounce = 1 + 0.18 * Math.max(0, Math.sin(elapsed * 8));
+        const scale = Math.min(1.0, elapsed * 2.5);
+        this._starTxts[i].setScale(scale * bounce);
+      }
+    }
+    if (this._t > 1.4 && this._phase === 'stars') {
+      this._phase = 'teaser';
+      this._nextLbl.setAlpha(1);
+      this._drawTeaser();
+    }
+    if (this._t > 1.4) {
+      const a = Math.min(1, (this._t - 1.4) / 0.5);
+      this._teaserGfx.setAlpha(a); this._teaserLbl.setAlpha(a);
+    }
+    if (this._t > 3.8 && this._phase === 'teaser') {
+      this._phase = 'buttons';
+      this._btn1.setAlpha(1); this._btn2.setAlpha(1);
+    }
+  }
+
+  _drawTeaser() {
+    const nd = window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA[this.nextIdx];
+    const G = this._teaserGfx;
+    const tx = W/2-138, ty = 362, tw = 276, th = 130;
+    G.fillStyle(0x1a3a5c); G.fillRoundedRect(tx, ty, tw, th, 8);
+    if (nd && nd.tiles) {
+      const rows = nd.tiles.length, cols = (nd.tiles[0]||[]).length || 20;
+      const tW = tw/cols, tH = th/rows;
+      const clrs = [0x1a3a5c, 0x4a6340, 0x8B5E3C, 0xcc3333, 0xfbbf24];
+      for (let r=0; r<rows; r++) for (let c=0; c<cols; c++) {
+        const t = nd.tiles[r][c];
+        if (!t) continue;
+        G.fillStyle(clrs[t]||0x888888);
+        G.fillRect(tx+c*tW, ty+r*tH, tW, tH);
+      }
+    }
+    G.lineStyle(1, 0xffffff, 0.25); G.strokeRoundedRect(tx, ty, tw, th, 8);
+
+    let msg = 'A new challenge awaits';
+    if (nd) {
+      const ents = nd.entities || [];
+      const gems  = ents.filter(e => e.type==='gem').length;
+      const enems = ents.filter(e => e.type==='enemy').length;
+      if (gems > 0) msg = gems + ' gem' + (gems>1?'s':'') + ' hidden inside';
+      else if (enems > 1) msg = enems + ' enemies patrol this level';
+    }
+    this._teaserLbl.setText(msg);
   }
 }
 
@@ -458,7 +773,7 @@ new Phaser.Game({
   width:  window.FORGE_VIRTUAL_W || W,
   height: window.FORGE_VIRTUAL_H || H,
   backgroundColor: CLR_BG,
-  scene: [MenuScene, GameScene, LevelCompleteScene, WinScene, GameOverScene],
+  scene: [ColdOpenScene, MenuScene, GameScene, LevelCompleteScene, WinScene, GameOverScene],
   scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
 });
 `.trim();
