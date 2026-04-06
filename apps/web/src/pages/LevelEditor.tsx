@@ -118,7 +118,7 @@ export function LevelEditor() {
 
   return (
     <AppShell>
-      <div className="flex flex-col h-full max-h-[calc(100vh-4rem)] -m-6">
+      <div className="flex flex-col flex-1 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-gray-800 bg-gray-900 flex-shrink-0">
           <div className="flex items-center gap-3">

@@ -22,6 +22,8 @@ router.post("/events", async (req, res) => {
         agentName: "analytics",
         stage:     -2,
         output:    JSON.stringify({ event, data: data ?? {}, ts: Date.now() }),
+        tokensUsed: 0,
+        durationMs: 0,
         success:   true,
       },
     });

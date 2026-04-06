@@ -38,7 +38,7 @@ export function Settings() {
 
   return (
     <AppShell>
-      <div className="p-8 max-w-2xl mx-auto">
+      <div className="flex-1 overflow-y-auto p-8 max-w-2xl mx-auto w-full">
         <h1 className="text-2xl font-bold text-gray-100 mb-2">Settings</h1>
         <p className="text-gray-400 text-sm mb-8">Manage your account and AI configuration</p>
 

@@ -68,20 +68,29 @@ function ScoringDesigner({ projectId }: { projectId: string }) {
 
   if (!cfg) return null;
 
+  // Set a (possibly nested) value by dot-path: setPath(cfg, "collectiblePoints.coin", 10)
+  const setPath = (obj: any, path: string, val: any): any => {
+    const [head, ...rest] = path.split(".");
+    if (!rest.length) return { ...obj, [head]: val };
+    return { ...obj, [head]: setPath(obj[head] ?? {}, rest.join("."), val) };
+  };
+  const getPath = (obj: any, path: string): any =>
+    path.split(".").reduce((o, k) => o?.[k], obj);
+
   const num = (field: string, label: string, min = 0, max = 9999) => (
     <div className="flex items-center justify-between gap-3">
       <label className="text-xs text-gray-400">{label}</label>
-      <input type="number" min={min} max={max} value={cfg[field] ?? 0}
-        onChange={e => setCfg((c: any) => ({ ...c, [field]: Number(e.target.value) }))}
+      <input type="number" min={min} max={max} value={getPath(cfg, field) ?? 0}
+        onChange={e => setCfg((c: any) => setPath(c, field, Number(e.target.value)))}
         className="w-20 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-gray-200 text-right outline-none focus:border-violet-500" />
     </div>
   );
   const toggle = (field: string, label: string) => (
     <div className="flex items-center justify-between gap-3">
       <label className="text-xs text-gray-400">{label}</label>
-      <button onClick={() => setCfg((c: any) => ({ ...c, [field]: !c[field] }))}
-        className={`w-10 h-5 rounded-full transition-colors relative ${cfg[field] ? "bg-violet-600" : "bg-gray-700"}`}>
-        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${cfg[field] ? "left-5.5" : "left-0.5"}`} />
+      <button onClick={() => setCfg((c: any) => setPath(c, field, !getPath(c, field)))}
+        className={`w-10 h-5 rounded-full transition-colors relative ${getPath(cfg, field) ? "bg-violet-600" : "bg-gray-700"}`}>
+        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${getPath(cfg, field) ? "left-[22px]" : "left-0.5"}`} />
       </button>
     </div>
   );
@@ -96,16 +105,16 @@ function ScoringDesigner({ projectId }: { projectId: string }) {
         </button>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
-        {num("collectiblePoints.coin",  "Coin points",      0, 1000)}
-        {num("collectiblePoints.gem",   "Gem points",       0, 1000)}
-        {num("collectiblePoints.star",  "Star points",      0, 1000)}
-        {num("starThresholds.3",        "⭐⭐⭐ threshold", 0, 99999)}
-        {num("starThresholds.2",        "⭐⭐ threshold",   0, 99999)}
+        {num("collectiblePoints.coin",  "Coin points",        0, 1000)}
+        {num("collectiblePoints.gem",   "Gem points",         0, 1000)}
+        {num("collectiblePoints.star",  "Star points",        0, 1000)}
+        {num("starThresholds.3",        "⭐⭐⭐ threshold",  0, 99999)}
+        {num("starThresholds.2",        "⭐⭐ threshold",    0, 99999)}
         {toggle("timeBonusEnabled",     "Time bonus")}
-        {cfg.timeBonusEnabled && num("timeBonusMax", "Max time bonus", 0, 9999)}
+        {getPath(cfg,"timeBonusEnabled") && num("timeBonusMax", "Max time bonus", 0, 9999)}
         {toggle("comboEnabled",         "Combo multiplier")}
-        {cfg.comboEnabled && num("comboThreshold",  "Combo at N in a row", 2, 20)}
-        {cfg.comboEnabled && num("comboMultiplier", "Combo multiplier ×",  2, 10)}
+        {getPath(cfg,"comboEnabled") && num("comboThreshold",  "Combo at N hits", 2, 20)}
+        {getPath(cfg,"comboEnabled") && num("comboMultiplier", "Multiplier ×",    2, 10)}
         {toggle("showHighScore",        "Show high score")}
       </div>
     </div>
@@ -161,7 +170,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
   return (
     <AppShell>
-      <div className="p-8 max-w-6xl mx-auto">
+      <div className="flex-1 overflow-y-auto p-8 max-w-6xl mx-auto w-full">
         {/* Header */}
         <div className="flex items-start justify-between mb-6">
           <div className="min-w-0 flex-1 mr-4">

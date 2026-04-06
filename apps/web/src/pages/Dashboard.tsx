@@ -207,7 +207,7 @@ export function Dashboard() {
       {showApiKeyModal && (
         <ApiKeyModal onClose={() => setShowApiKeyModal(false)} />
       )}
-      <div className="p-8 max-w-6xl mx-auto">
+      <div className="flex-1 overflow-y-auto p-8 max-w-6xl mx-auto w-full">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div>

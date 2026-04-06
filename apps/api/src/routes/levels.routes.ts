@@ -1,7 +1,7 @@
 import { Router, Request } from "express";
+import Anthropic from "@anthropic-ai/sdk";
 import { requireAuth } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
-import { getOpenAI } from "../services/pipeline.runner";
 
 const router = Router({ mergeParams: true }); // mounted at /projects/:projectId/levels
 const param = (req: Request, key: string): string => req.params[key] as string;
@@ -67,38 +67,43 @@ router.delete("/:levelId", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-/** POST /projects/:projectId/levels/:levelId/ai-edit — AI instruction */
+/** POST /projects/:projectId/levels/:levelId/ai-edit — AI instruction (uses Anthropic Claude) */
 router.post("/:levelId/ai-edit", requireAuth, async (req, res, next) => {
   try {
     const { instruction } = req.body;
     if (!instruction) return res.status(400).json({ error: "instruction required" });
 
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) return res.status(503).json({ error: "AI not configured — add ANTHROPIC_API_KEY to .env" });
+
     const level = await prisma.level.findUnique({ where: { id: param(req, "levelId") } });
     if (!level || level.projectId !== param(req, "projectId")) return res.status(404).json({ error: "Not found" });
 
-    const openai = await getOpenAI();
-    const response = await openai.chat.completions.create({
-      model: "gpt-4.1",
-      max_tokens: 3000,
-      messages: [
-        {
-          role: "system",
-          content: `You are a level designer AI. Given a JSON tile grid and an instruction, return ONLY a modified JSON tile grid.
-Tile IDs: 0=empty, 1=ground, 2=platform, 3=wall, 4=spike/hazard, 5=coin, 6=enemy, 7=player-start, 8=goal.
-Grid is a 2D array [row][col]. Return ONLY the raw JSON array — no explanation.`,
-        },
-        {
-          role: "user",
-          content: `Current grid (${level.width}×${level.height}):\n${JSON.stringify(level.tiles)}\n\nInstruction: ${instruction}`,
-        },
-      ],
+    const anthropic = new Anthropic({ apiKey });
+
+    const response = await anthropic.messages.create({
+      model: "claude-opus-4-5",
+      max_tokens: 4096,
+      system: `You are a level designer AI for a 2D platformer game.
+Given a JSON tile grid and an instruction, return ONLY the modified tile grid as raw JSON.
+Tile IDs: 0=empty, 1=solid ground, 2=platform (one-way), 3=hazard/spike, 4=exit/goal.
+Entities are separate from tiles. Grid is a 2D array [row][col].
+Rules:
+- Always keep a solid ground row at the bottom (row ${(level.height as number) - 1})
+- Never place tiles outside the grid bounds (${level.width}×${level.height})
+- Return ONLY the raw JSON 2D array — absolutely no explanation, no markdown fences.`,
+      messages: [{
+        role: "user",
+        content: `Current grid (${level.width} cols × ${level.height} rows):\n${JSON.stringify(level.tiles)}\n\nInstruction: ${instruction}`,
+      }],
     });
 
-    const raw = response.choices[0].message.content ?? "[]";
+    const raw = (response.content[0] as { text: string }).text ?? "[]";
     let tiles: number[][];
     try {
       const cleaned = raw.replace(/^```[a-z]*\n?/gm, "").replace(/^```\s*$/gm, "").trim();
       tiles = JSON.parse(cleaned);
+      if (!Array.isArray(tiles) || !Array.isArray(tiles[0])) throw new Error("not a 2D array");
     } catch {
       return res.status(422).json({ error: "AI returned invalid JSON — try a simpler instruction." });
     }

@@ -1,16 +1,34 @@
 export const PLATFORMER_SYSTEM_PROMPT = `You are an expert Phaser 3 game developer.
 Complete the platformer scaffold below by filling in every TODO section.
 Adapt all colours, names, character descriptions, and level theme from the GDD.
-RULES:
+
+STRICT RULES — violating any of these will break the game:
 - Output ONLY raw JavaScript — no markdown fences, no explanation.
-- Keep every line of the scaffold. Add code where marked TODO.
-- Canvas 480x800, Phaser.AUTO renderer.
-- In the Phaser game config use: width: window.FORGE_VIRTUAL_W||480, height: window.FORGE_VIRTUAL_H||800, scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH }
-  This lets the CSS virtual-resolution layer handle scaling without Phaser stretching the canvas.
-- Use ONLY coloured shapes/rects/circles — no image files.
+- Keep every line of the scaffold. Add code ONLY where marked TODO.
+- Canvas 480×800, Phaser.AUTO renderer.
+- Use: width: window.FORGE_VIRTUAL_W||480, height: window.FORGE_VIRTUAL_H||800, scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH }
+- Use ONLY coloured shapes — NO image files, NO asset loads.
 - Must include: player movement + variable jump, enemies, coins, 3 lives, level win condition.
-- IMPORTANT: The scaffold includes buildLevelFromTiles() and a check in buildLevel() for window.FORGE_LEVEL_DATA.
-  Do NOT remove these — they allow the level editor to inject custom levels at runtime.`;
+- Keep buildLevelFromTiles() and the FORGE_LEVEL_DATA check in buildLevel() intact.
+
+PHASER GRAPHICS API — use ONLY these methods on this.gfx / any graphics object:
+  graphics.fillStyle(0xRRGGBB, alpha)      ← colour as hex NUMBER, not string
+  graphics.fillRect(x, y, width, height)
+  graphics.fillCircle(x, y, radius)
+  graphics.fillTriangle(x1,y1, x2,y2, x3,y3)
+  graphics.strokeRect(x, y, width, height)
+  graphics.lineStyle(lineWidth, 0xRRGGBB, alpha)
+  graphics.clear()
+  graphics.destroy()
+
+NEVER USE any of these — they are Canvas 2D API and will throw at runtime:
+  quadraticCurveTo, bezierCurveTo, moveTo, lineTo, arc, arcTo,
+  beginPath, closePath, stroke, fill (as methods), strokeStyle, fillStyle (as property),
+  getContext, createLinearGradient, createRadialGradient
+
+COLOURS: always pass hex as number e.g. hexN('#f72585') → use the hexN() helper already in the scaffold.
+In draw loops use: this.gfx.fillStyle(hexN(CLR_PLAYER), 1); this.gfx.fillRect(...)
+NEVER pass a string like fillStyle('#ff0000').`;
 
 export const PLATFORMER_SCAFFOLD = `
 const W = 480, H = 800;
@@ -295,9 +313,11 @@ class GameOverScene extends Phaser.Scene {
 }
 
 new Phaser.Game({
-  type: Phaser.AUTO, width: W, height: H,
+  type: Phaser.AUTO,
+  width:  window.FORGE_VIRTUAL_W || W,
+  height: window.FORGE_VIRTUAL_H || H,
   backgroundColor: CLR_BG,
   scene: [MenuScene, GameScene, WinScene, GameOverScene],
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
 });
 `.trim();
