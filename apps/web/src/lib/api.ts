@@ -52,6 +52,11 @@ export const api = {
   getEarnings:            () => client.get("/billing/earnings"),
   requestPayout:          () => client.post("/billing/payout"),
 
+  // Scoring config
+  getScoringConfig: (projectId: string) => client.get(`/projects/${projectId}/scoring`),
+  saveScoringConfig: (projectId: string, scoringConfig: object) =>
+    client.put(`/projects/${projectId}/scoring`, { scoringConfig }),
+
   // Level editor
   getLevels:   (projectId: string) => client.get(`/projects/${projectId}/levels`),
   getLevel:    (projectId: string, levelId: string) => client.get(`/projects/${projectId}/levels/${levelId}`),

@@ -37,6 +37,20 @@ router.get("/:id", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** GET /games/:id/levels — all level tile data for this game (no auth, called by the game at runtime) */
+router.get("/:id/levels", async (req, res, next) => {
+  try {
+    const { prisma: db } = await import("../lib/prisma");
+    const levels = await db.level.findMany({
+      where: { projectId: req.params.id },
+      select: { id: true, name: true, width: true, height: true, tileSize: true, tiles: true, entities: true },
+      orderBy: { createdAt: "asc" },
+    });
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.json(levels);
+  } catch (err) { next(err); }
+});
+
 /** GET /games/:id/meta — public game metadata (for share page) */
 router.get("/:id/meta", async (req, res, next) => {
   try {

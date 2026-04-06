@@ -47,6 +47,7 @@ export function usePipeline() {
       // 2. Kick off pipeline
       setPhase("running");
       await api.startPipeline(newProject.id);
+      return newProject.id;
 
       // 3. Open SSE stream
       const apiBase = import.meta.env.VITE_API_URL || "http://localhost:3000";

@@ -61,6 +61,14 @@ model Project {
   assetsPath      String?         // S3 path to assets/
   gamePath        String?         // S3 path to compiled game
   buildsPath      String?         // S3 path to .ipa + .aab
+  userArtPath     String?         // Local path to user-uploaded character art
+  userArtUrl      String?         // Public URL to serve user art
+
+  // Scoring config (JSON blob)
+  scoringConfig   Json?
+
+  // Platform targets selected by user
+  targetPlatforms String[]        @default(["web"])
 
   // Publishing
   publishedAt     DateTime?

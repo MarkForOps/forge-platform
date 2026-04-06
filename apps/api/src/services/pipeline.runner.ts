@@ -199,6 +199,7 @@ Return JSON:
 /** Stage 3: Generate actual Phaser.js game code using a genre-specific scaffold. */
 async function stage3_GameEngine(
   openai: OpenAI, projectId: string, userId: string, gdd: string, assets: string,
+  userArtUrl?: string | null,
 ): Promise<string> {
   let genre = "arcade";
   try { genre = JSON.parse(gdd).genre ?? "arcade"; } catch {}
@@ -220,6 +221,14 @@ A pre-generated background image is available. In your preload() scene, load it 
 Then in create(), place it as the lowest layer:
   this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
 If FORGE_BG_URL is undefined or null, fall back to drawing a coloured rect as before.
+${userArtUrl ? `
+CHARACTER ART:
+The user has uploaded their own character art. Load it in preload():
+  this.load.image('player_sprite', '${userArtUrl}');
+Then in create() draw the player as an image instead of a rectangle:
+  this.playerImg = this.add.image(this.pX, this.pY, 'player_sprite').setDisplaySize(this.pW, this.pH);
+Update this.playerImg.setPosition(this.pX, this.pY) every frame instead of drawing a rect.
+The image URL is cross-origin — it will load correctly.` : ""}
 
 GAME-OVER / LEADERBOARD:
 When the game ends, call the global overlay instead of your own game-over scene:
@@ -262,6 +271,12 @@ async function stage5_Build(
 
   const forgeGlobals = `
 window.FORGE_BG_URL = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
+window.FORGE_LEVELS_URL = '${API_BASE}/games/${projectId}/levels';
+window.FORGE_LEVEL_DATA = null;
+// DeviceAdapter — ensure Phaser scale mode is set correctly
+window.FORGE_SCALE_MODE = typeof Phaser !== 'undefined' ? Phaser.Scale.NONE : 0;
+window.FORGE_VIRTUAL_W  = 480;
+window.FORGE_VIRTUAL_H  = 800;
 window.ForgeAnalytics = (function(){
   var API = '${API_BASE}/analytics/events';
   return { event: function(n,d){ fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:'${projectId}',event:n,data:d||{}})}).catch(function(){}); } };
@@ -375,17 +390,35 @@ window.ForgeAnalytics.event('session_start',{ts:Date.now()});
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>${title}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #000; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
-    canvas { display: block; max-width: 100vw; max-height: 100vh; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+    body { display: flex; justify-content: center; align-items: center; }
+    /* Virtual resolution: game is always 480×800 logical pixels.
+       The canvas scales to fill the screen while preserving aspect ratio. */
+    canvas {
+      display: block;
+      width: min(100vw, calc(100vh * 480 / 800)) !important;
+      height: min(100vh, calc(100vw * 800 / 480)) !important;
+      image-rendering: crisp-edges;
+    }
   </style>
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
-  <script>${forgeGlobals}
+  <!-- Forge globals: bg url, analytics, score overlay, levels url -->
+  <script>${forgeGlobals}</script>
+  <!-- Level pre-fetch (top-level await in ES module) then game code -->
+  <script type="module">
+if (window.FORGE_LEVELS_URL) {
+  try {
+    const _r = await fetch(window.FORGE_LEVELS_URL);
+    const _lvls = await _r.json();
+    window.FORGE_LEVEL_DATA = Array.isArray(_lvls) && _lvls.length > 0 ? _lvls : null;
+  } catch(_e) { window.FORGE_LEVEL_DATA = null; }
+}
 ${gameCode}
   </script>
 </body>
@@ -438,10 +471,10 @@ export async function runPipelineDirect(
 ): Promise<void> {
   const project = await prisma.project.findUnique({
     where: { id: projectId },
-    select: { userId: true },
+    select: { userId: true, userArtUrl: true } as any,
   });
   if (!project) return;
-  const { userId } = project;
+  const { userId, userArtUrl } = project as any;
 
   await prisma.project.update({
     where: { id: projectId },
@@ -467,7 +500,7 @@ export async function runPipelineDirect(
 
     // Stage 3 — Phaser.js game code
     await prisma.project.update({ where: { id: projectId }, data: { currentStage: 3 } });
-    const gameCode = await stage3_GameEngine(openai, projectId, userId, gdd, assets);
+    const gameCode = await stage3_GameEngine(openai, projectId, userId, gdd, assets, userArtUrl);
     console.log(`[pipeline] Stage 3 complete for ${projectId} (${gameCode.length} chars of JS)`);
 
     // Stage 4 — QA review

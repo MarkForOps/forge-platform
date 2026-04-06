@@ -1,10 +1,27 @@
 import { Router, Request } from "express";
 import * as fs from "fs";
+import * as path from "path";
+import multer from "multer";
 import { requireAuth } from "../middleware/auth.middleware";
-import { thumbPath, bgPath } from "../lib/storage";
+import { thumbPath, bgPath, getBuildsDir } from "../lib/storage";
 import { PipelineService } from "../services/pipeline.service";
 import { runPipelineDirect } from "../services/pipeline.runner";
 import { prisma } from "../lib/prisma";
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      const dir = path.join(getBuildsDir(), "uploads");
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) =>
+      cb(null, `${Date.now()}-${file.originalname.replace(/[^a-z0-9.]/gi, "_")}`),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) =>
+    file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Images only")),
+});
 
 const router = Router();
 /** Express params are typed as `string | string[]`; route params are always strings. */
@@ -188,6 +205,43 @@ router.post("/:id/publish", requireAuth, async (req, res, next) => {
     }
     const jobId = await PipelineService.publish(req.userId!, param(req, "id"), platform);
     res.json({ jobId });
+  } catch (err) { next(err); }
+});
+
+/** POST /projects/:id/pipeline/upload-art — store user-provided character art */
+router.post("/:id/pipeline/upload-art", requireAuth, upload.single("art"), async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+
+    const project = await prisma.project.findFirst({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+    const artUrl   = `${API_BASE}/projects/${id}/pipeline/user-art`;
+
+    // Store the file path in project metadata
+    await prisma.project.update({
+      where: { id },
+      data: { userArtPath: req.file.path, userArtUrl: artUrl } as any,
+    });
+
+    res.json({ url: artUrl, filename: req.file.filename });
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/user-art — serve uploaded art file */
+router.get("/:id/pipeline/user-art", requireAuth, async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    const project = await prisma.project.findFirst({
+      where: { id, userId: req.userId! },
+      select: { userArtPath: true } as any,
+    });
+    const artPath = (project as any)?.userArtPath;
+    if (!artPath || !fs.existsSync(artPath))
+      return res.status(404).json({ error: "No art uploaded" });
+    res.sendFile(path.resolve(artPath));
   } catch (err) { next(err); }
 });
 

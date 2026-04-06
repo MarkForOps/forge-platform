@@ -5,8 +5,12 @@ RULES:
 - Output ONLY raw JavaScript — no markdown fences, no explanation.
 - Keep every line of the scaffold. Add code where marked TODO.
 - Canvas 480x800, Phaser.AUTO renderer.
+- In the Phaser game config use: width: window.FORGE_VIRTUAL_W||480, height: window.FORGE_VIRTUAL_H||800, scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH }
+  This lets the CSS virtual-resolution layer handle scaling without Phaser stretching the canvas.
 - Use ONLY coloured shapes/rects/circles — no image files.
-- Must include: player movement + variable jump, enemies, coins, 3 lives, level win condition.`;
+- Must include: player movement + variable jump, enemies, coins, 3 lives, level win condition.
+- IMPORTANT: The scaffold includes buildLevelFromTiles() and a check in buildLevel() for window.FORGE_LEVEL_DATA.
+  Do NOT remove these — they allow the level editor to inject custom levels at runtime.`;
 
 export const PLATFORMER_SCAFFOLD = `
 const W = 480, H = 800;
@@ -70,7 +74,53 @@ class GameScene extends Phaser.Scene {
     this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
   }
 
+  buildLevelFromTiles(levelData) {
+    const tiles    = levelData.tiles    || [];
+    const entities = levelData.entities || [];
+    const tileSize = levelData.tileSize || 32;
+    const rows = tiles.length;
+    const cols = tiles[0]?.length || 20;
+    // Scale tile grid to fill game world (width = WORLD_W, height = H)
+    const scaleX = this.WORLD_W / (cols * tileSize);
+    const scaleY = H           / (rows * tileSize);
+    let playerSet = false;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const tile = tiles[r][c];
+        const px = c * tileSize * scaleX;
+        const py = r * tileSize * scaleY;
+        const pw = Math.ceil(tileSize * scaleX);
+        const ph = Math.ceil(tileSize * scaleY);
+        if (tile === 1) this.platforms.push({ x: px, y: py, w: pw, h: ph });
+        if (tile === 2) this.platforms.push({ x: px, y: py, w: pw, h: ph, oneWay: true });
+        if (tile === 3) this.hazards  = (this.hazards||[]).concat([{ x: px, y: py, w: pw, h: ph }]);
+        if (tile === 4) this.goal = { x: px + pw / 2, y: py + ph / 2, w: pw, h: ph };
+      }
+    }
+    // Place entities
+    for (const ent of entities) {
+      const ex = ent.col * tileSize * scaleX;
+      const ey = ent.row * tileSize * scaleY;
+      if (ent.type === 'enemy')  this.enemies.push({ x: ex, y: ey, vx: 60, dir: 1 });
+      if (ent.type === 'acorn' || ent.type === 'gem') this.coins.push({ x: ex, y: ey, r: 8 });
+      if (ent.type === 'checkpoint') { /* handled via tiles */ }
+      if (ent.type === 'player') { this.pX = ex; this.pY = ey; playerSet = true; }
+    }
+    if (!playerSet) { this.pX = 60; this.pY = H - 120; }
+    // Ensure a goal exists
+    if (!this.goal) this.goal = { x: this.WORLD_W - 60, y: H - 100, w: 40, h: 60 };
+  }
+
   buildLevel() {
+    // ── Use level-editor tile data if available ──────────────────────────────
+    if (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length > 0) {
+      const idx = (this._levelIndex || 0) % window.FORGE_LEVEL_DATA.length;
+      this.buildLevelFromTiles(window.FORGE_LEVEL_DATA[idx]);
+      return;
+    }
+
+    // ── Fallback: hardcoded layout ────────────────────────────────────────────
     // Ground
     this.platforms.push({ x: 0, y: H - 60, w: this.WORLD_W, h: 60 });
 

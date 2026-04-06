@@ -1,6 +1,7 @@
 import { Router, Request } from "express";
 import { requireAuth } from "../middleware/auth.middleware";
 import { ProjectService } from "../services/project.service";
+import { prisma } from "../lib/prisma";
 
 const router = Router();
 const param = (req: Request, key: string): string => req.params[key] as string;
@@ -64,5 +65,40 @@ router.delete("/:id", requireAuth, async (req, res, next) => {
     res.json({ success: true });
   } catch (err) { next(err); }
 });
+
+/** GET /projects/:id/scoring — get scoring config */
+router.get("/:id/scoring", requireAuth, async (req, res, next) => {
+  try {
+    const project = await prisma.project.findFirst({
+      where: { id: param(req, "id"), userId: req.userId! },
+      select: { scoringConfig: true } as any,
+    });
+    if (!project) return res.status(404).json({ error: "Not found" });
+    res.json({ scoringConfig: (project as any).scoringConfig ?? defaultScoringConfig() });
+  } catch (err) { next(err); }
+});
+
+/** PUT /projects/:id/scoring — save scoring config */
+router.put("/:id/scoring", requireAuth, async (req, res, next) => {
+  try {
+    const { scoringConfig } = req.body;
+    if (!scoringConfig) return res.status(400).json({ error: "scoringConfig required" });
+    await prisma.project.update({
+      where: { id: param(req, "id") },
+      data: { scoringConfig } as any,
+    });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+function defaultScoringConfig() {
+  return {
+    collectiblePoints: { coin: 10, gem: 25, star: 50 },
+    timeBonusEnabled: false, timeBonusMax: 500,
+    comboEnabled: false, comboThreshold: 5, comboMultiplier: 2,
+    starThresholds: { "3": 800, "2": 400, "1": 0 },
+    showHighScore: true,
+  };
+}
 
 export { router as projectsRouter };

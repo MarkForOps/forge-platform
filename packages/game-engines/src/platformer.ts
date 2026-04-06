@@ -70,7 +70,33 @@ class GameScene extends Phaser.Scene {
     this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
   }
 
+  buildLevelFromTiles(levelData) {
+    const tiles = levelData.tiles || [], entities = levelData.entities || [];
+    const tileSize = levelData.tileSize || 32;
+    const rows = tiles.length, cols = tiles[0]?.length || 20;
+    const scaleX = this.WORLD_W / (cols * tileSize), scaleY = H / (rows * tileSize);
+    let playerSet = false;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const tile = tiles[r][c], px = c*tileSize*scaleX, py = r*tileSize*scaleY, pw = Math.ceil(tileSize*scaleX), ph = Math.ceil(tileSize*scaleY);
+      if (tile === 1) this.platforms.push({ x:px, y:py, w:pw, h:ph });
+      if (tile === 2) this.platforms.push({ x:px, y:py, w:pw, h:ph, oneWay:true });
+      if (tile === 4) this.goal = { x:px+pw/2, y:py+ph/2, w:pw, h:ph };
+    }
+    for (const ent of entities) {
+      const ex = ent.col*tileSize*scaleX, ey = ent.row*tileSize*scaleY;
+      if (ent.type==='enemy') this.enemies.push({ x:ex, y:ey, vx:60, dir:1 });
+      if (ent.type==='acorn'||ent.type==='gem') this.coins.push({ x:ex, y:ey, r:8 });
+      if (ent.type==='player') { this.pX=ex; this.pY=ey; playerSet=true; }
+    }
+    if (!playerSet) { this.pX=60; this.pY=H-120; }
+    if (!this.goal) this.goal = { x:this.WORLD_W-60, y:H-100, w:40, h:60 };
+  }
+
   buildLevel() {
+    if (window.FORGE_LEVEL_DATA?.length > 0) {
+      this.buildLevelFromTiles(window.FORGE_LEVEL_DATA[(this._levelIndex||0) % window.FORGE_LEVEL_DATA.length]);
+      return;
+    }
     // Ground
     this.platforms.push({ x: 0, y: H - 60, w: this.WORLD_W, h: 60 });
 

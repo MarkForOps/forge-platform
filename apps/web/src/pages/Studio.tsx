@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -48,6 +48,68 @@ export function Studio() {
 
   // ── New game mode (/studio) ────────────────────────────────────────────────
   return <NewGameStudio />;
+}
+
+function ScoringDesigner({ projectId }: { projectId: string }) {
+  const [cfg, setCfg]       = useState<any>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved]   = useState(false);
+
+  useEffect(() => {
+    api.getScoringConfig(projectId).then(r => setCfg(r.data.scoringConfig)).catch(() => {});
+  }, [projectId]);
+
+  const save = async () => {
+    if (!cfg) return;
+    setSaving(true);
+    try { await api.saveScoringConfig(projectId, cfg); setSaved(true); setTimeout(() => setSaved(false), 2000); }
+    finally { setSaving(false); }
+  };
+
+  if (!cfg) return null;
+
+  const num = (field: string, label: string, min = 0, max = 9999) => (
+    <div className="flex items-center justify-between gap-3">
+      <label className="text-xs text-gray-400">{label}</label>
+      <input type="number" min={min} max={max} value={cfg[field] ?? 0}
+        onChange={e => setCfg((c: any) => ({ ...c, [field]: Number(e.target.value) }))}
+        className="w-20 bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-gray-200 text-right outline-none focus:border-violet-500" />
+    </div>
+  );
+  const toggle = (field: string, label: string) => (
+    <div className="flex items-center justify-between gap-3">
+      <label className="text-xs text-gray-400">{label}</label>
+      <button onClick={() => setCfg((c: any) => ({ ...c, [field]: !c[field] }))}
+        className={`w-10 h-5 rounded-full transition-colors relative ${cfg[field] ? "bg-violet-600" : "bg-gray-700"}`}>
+        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${cfg[field] ? "left-5.5" : "left-0.5"}`} />
+      </button>
+    </div>
+  );
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-sm font-semibold text-gray-300">Scoring Rules</h2>
+        <button onClick={save} disabled={saving}
+          className="text-xs px-3 py-1 bg-violet-600 hover:bg-violet-500 text-white rounded-lg disabled:opacity-50 transition-colors">
+          {saving ? "Saving…" : saved ? "✓ Saved" : "Save"}
+        </button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+        {num("collectiblePoints.coin",  "Coin points",      0, 1000)}
+        {num("collectiblePoints.gem",   "Gem points",       0, 1000)}
+        {num("collectiblePoints.star",  "Star points",      0, 1000)}
+        {num("starThresholds.3",        "⭐⭐⭐ threshold", 0, 99999)}
+        {num("starThresholds.2",        "⭐⭐ threshold",   0, 99999)}
+        {toggle("timeBonusEnabled",     "Time bonus")}
+        {cfg.timeBonusEnabled && num("timeBonusMax", "Max time bonus", 0, 9999)}
+        {toggle("comboEnabled",         "Combo multiplier")}
+        {cfg.comboEnabled && num("comboThreshold",  "Combo at N in a row", 2, 20)}
+        {cfg.comboEnabled && num("comboMultiplier", "Combo multiplier ×",  2, 10)}
+        {toggle("showHighScore",        "Show high score")}
+      </div>
+    </div>
+  );
 }
 
 function ExistingProjectStudio({ id }: { id: string }) {
@@ -198,15 +260,18 @@ function ExistingProjectStudio({ id }: { id: string }) {
             )}
           </Card>
 
-          {/* Description / info panel */}
-          <Card className="lg:col-span-2">
-            <h2 className="text-sm font-semibold text-gray-300 mb-4">Game Description</h2>
-            <p className="text-sm text-gray-400 leading-relaxed whitespace-pre-wrap">{project.description}</p>
-            {isBuilding && (
-              <div className="mt-6 flex items-center gap-2 text-violet-400 text-sm">
-                <Loader2 className="w-4 h-4 animate-spin" /> Build in progress — this page updates automatically.
-              </div>
-            )}
+          {/* Description + Scoring config */}
+          <Card className="lg:col-span-2 flex flex-col gap-6">
+            <div>
+              <h2 className="text-sm font-semibold text-gray-300 mb-3">Game Description</h2>
+              <p className="text-sm text-gray-400 leading-relaxed whitespace-pre-wrap">{project.description}</p>
+              {isBuilding && (
+                <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Build in progress — this page updates automatically.
+                </div>
+              )}
+            </div>
+            <ScoringDesigner projectId={project.id} />
           </Card>
         </div>
       </div>
@@ -214,13 +279,35 @@ function ExistingProjectStudio({ id }: { id: string }) {
   );
 }
 
+const PLATFORMS = [
+  { id: "web",     icon: "🌐", label: "Web",     sub: "Share a link instantly" },
+  { id: "android", icon: "📱", label: "Android", sub: "$25 to publish on Play Store" },
+  { id: "ios",     icon: "🍎", label: "iOS",     sub: "$99/yr · Requires Mac to publish" },
+] as const;
+type PlatformId = "web" | "android" | "ios";
+
 function NewGameStudio() {
   const { startPipeline, project, currentStage, logs, phase, error } = usePipeline();
   const [description, setDescription] = useState("");
   const [genre, setGenre]             = useState<GenreId>("");
+  const [platforms, setPlatforms]     = useState<PlatformId[]>(["web"]);
+  const [artFile, setArtFile]         = useState<File | null>(null);
+  const [artPreview, setArtPreview]   = useState<string | null>(null);
   const [rebuilding, setRebuilding]   = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft]     = useState("");
+
+  const handleArtDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith("image/")) { setArtFile(file); setArtPreview(URL.createObjectURL(file)); }
+  };
+  const handleArtPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) { setArtFile(file); setArtPreview(URL.createObjectURL(file)); }
+  };
+  const togglePlatform = (p: PlatformId) =>
+    setPlatforms(prev => prev.includes(p) ? prev.filter(x => x !== p) : [...prev, p]);
   const logsEndRef = useRef<HTMLDivElement>(null);
 
   const progress = Math.round((currentStage / 7) * 100);
@@ -229,11 +316,22 @@ function NewGameStudio() {
     logsEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [logs]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const trimmed = description.trim();
     if (trimmed.length < 10) return;
-    const full = genre ? `[Genre: ${genre}] ${trimmed}` : trimmed;
-    startPipeline(full);
+    const full = genre ? `[Genre: ${genre}] [Platforms: ${platforms.join(",")}] ${trimmed}` : trimmed;
+    const projectId = await startPipeline(full);
+
+    // Upload art if provided (after project is created)
+    if (artFile && projectId) {
+      try {
+        const form = new FormData();
+        form.append("art", artFile);
+        await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:3000"}/projects/${projectId}/pipeline/upload-art`, {
+          method: "POST", body: form, credentials: "include",
+        });
+      } catch { /* non-fatal */ }
+    }
   };
 
   const handleRebuild = async () => {
@@ -292,6 +390,44 @@ function NewGameStudio() {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Platform targeting */}
+            <div className="mb-5">
+              <label className="text-sm font-medium text-gray-300 mb-2 block">Where will players play?</label>
+              <div className="flex gap-2">
+                {PLATFORMS.map(p => (
+                  <button key={p.id} type="button" onClick={() => togglePlatform(p.id)}
+                    className={`flex-1 flex flex-col items-center gap-1 px-3 py-2.5 rounded-xl border text-xs transition-all ${platforms.includes(p.id) ? "border-violet-500 bg-violet-500/10 text-violet-300" : "border-gray-700 bg-gray-900 text-gray-500 hover:border-gray-600"}`}>
+                    <span className="text-lg">{p.icon}</span>
+                    <span className="font-semibold">{p.label}</span>
+                    <span className="text-gray-600 text-[10px] text-center leading-tight hidden sm:block">{p.sub}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Art upload (optional) */}
+            <div className="mb-5">
+              <label className="text-sm font-medium text-gray-300 mb-2 block">Upload your character art <span className="text-gray-600 font-normal">(optional)</span></label>
+              {artPreview ? (
+                <div className="relative inline-block">
+                  <img src={artPreview} alt="Character art" className="h-24 w-24 object-contain rounded-xl border border-gray-700 bg-gray-900" />
+                  <button onClick={() => { setArtFile(null); setArtPreview(null); }}
+                    className="absolute -top-2 -right-2 p-0.5 bg-gray-800 border border-gray-700 rounded-full text-gray-400 hover:text-red-400">
+                    <XIcon className="w-3.5 h-3.5" />
+                  </button>
+                  <p className="text-xs text-green-400 mt-1.5 flex items-center gap-1">✓ {artFile?.name}</p>
+                </div>
+              ) : (
+                <label onDrop={handleArtDrop} onDragOver={e => e.preventDefault()}
+                  className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-700 hover:border-violet-500/60 rounded-xl px-6 py-5 cursor-pointer transition-colors group">
+                  <Upload className="w-5 h-5 text-gray-600 group-hover:text-violet-400 transition-colors" />
+                  <span className="text-xs text-gray-500 group-hover:text-gray-400">Drop image or <span className="text-violet-400">browse</span></span>
+                  <span className="text-[10px] text-gray-600">PNG, JPG, GIF up to 10MB</span>
+                  <input type="file" accept="image/*" className="sr-only" onChange={handleArtPick} />
+                </label>
+              )}
             </div>
 
             {/* Description */}
