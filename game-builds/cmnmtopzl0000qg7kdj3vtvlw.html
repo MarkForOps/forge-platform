@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Gnome Tricks & Troubles</title>
+  <title>Gnomebound: Mischief Quest</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; overflow: hidden; touch-action: none; }
@@ -149,12 +149,12 @@ if (window.FORGE_LEVELS_URL) {
 const W = 480, H = 800;
 
 // TODO: set colours from GDD artStyle
-const CLR_BG      = '#a6e3b5';
-const CLR_PLATFORM= '#76b041';
-const CLR_PLAYER  = '#f7c948';
-const CLR_ENEMY   = '#e05a47';
-const CLR_COIN    = '#8e9cff';
-const CLR_GOAL    = '#633b1e';
+const CLR_BG      = '#a8e6cf';    // light whimsical blue-green
+const CLR_PLATFORM= '#b6d7a8';    // grass-green
+const CLR_PLAYER  = '#ffe082';    // player gnome yellow
+const CLR_ENEMY   = '#ff8b94';    // obstacle (animal/child) pink
+const CLR_COIN    = '#ffd700';    // collectible tome/coin gold
+const CLR_GOAL    = '#574b90';    // deep purple-blue gnome flag
 
 function hexN(h) { return parseInt(h.replace('#',''), 16); }
 
@@ -164,16 +164,19 @@ class MenuScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor(CLR_BG);
     // TODO: draw title and brief theme blurb
-    this.add.text(W/2, 160, 'Gnome Tricks & Troubles', { fontSize:'44px', color:'#f7c948', fontStyle:'bold', fontFamily:'Arial' }).setOrigin(0.5);
-    this.add.text(W/2, 225, 
-      'A mischievous gnome adventure through\nmagical gardens and forests!', 
-      { fontSize:'22px', color:'#633b1e', align:'center' }).setOrigin(0.5);
-    this.add.text(W/2, 320, 
-      'Outwit small animals, dodge children,\nmaster tricks, and collect magical scrolls.', 
-      { fontSize:'18px', color:'#633b1e', align:'center' }).setOrigin(0.5);
-    this.add.text(W/2, 360, 'Arrow keys / WASD to move', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
-    this.add.text(W/2, 400, 'Space / Up to jump', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
-    this.add.text(W/2, 490, 'Tap or SPACE to Start', { fontSize:'24px', color:CLR_COIN }).setOrigin(0.5);
+    this.add.text(W/2, 170, 'Gnomebound: Mischief Quest', { fontSize:'38px', color:CLR_GOAL, fontStyle:'bold', fontFamily:'sans-serif', stroke:'#fff', strokeThickness:2 }).setOrigin(0.5);
+    this.add.text(W/2, 240, 'Leap, sneak, and prank your way\nthrough magical forests & villages!', {
+      fontSize: '21px',
+      color: CLR_ENEMY,
+      align: 'center',
+      fontStyle: 'italic',
+      fontFamily: 'sans-serif'
+    }).setOrigin(0.5);
+    this.add.text(W/2, 320, 'Arrow keys / WASD to move', { fontSize:'18px', color:'#574b90' }).setOrigin(0.5);
+    this.add.text(W/2, 355, 'Space / Up to jump', { fontSize:'18px', color:'#574b90' }).setOrigin(0.5);
+    this.add.text(W/2, 395, 'Collect Trick Tomes for points!', { fontSize:'18px', color:CLR_COIN }).setOrigin(0.5);
+    this.add.text(W/2, 455, 'Dodge mischievous creatures and\ndon\'t get caught by children!', { fontSize:'19px', color:CLR_ENEMY }).setOrigin(0.5);
+    this.add.text(W/2, 570, 'Tap or SPACE to Start', { fontSize:'29px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.scene.start('Game'));
     this.input.keyboard.on('keydown-SPACE', () => this.scene.start('Game'));
   }
@@ -184,23 +187,19 @@ class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
   preload() {
-    // Load user background if provided
     if (window.FORGE_BG_URL)
       this.load.image('bg', window.FORGE_BG_URL);
-
-    // Load user player art if provided
     this.load.image('player_sprite', 'http://localhost:3000/projects/cmnmtopzl0000qg7kdj3vtvlw/pipeline/user-art');
   }
 
-  create(data) {
-    const d = data || {};
-    this._levelIndex = d.levelIndex || 0;
-    this.lives  = d.lives  ?? 3;
-    this.score  = d.score  ?? 0;
+  create() {
+    this.lives  = 3;
+    this.score  = 0;
     this.coins  = [];
     this.enemies = [];
     this.platforms = [];
     this.goal   = null;
+    this.hazards = [];
 
     // Physics constants
     this.GRAV    = 1600;
@@ -209,40 +208,45 @@ class GameScene extends Phaser.Scene {
     this.pVX = 0; this.pVY = 0;
     this.pW = 36; this.pH = 52;
     this.onGround = false;
+    this.jumpHeld = false;
+    this.jumpTime = 0;
+    this.MAX_JUMP_HOLD = 0.18; // variable jump height window
+    this.jumpKey = false;
 
     // Camera / world
     this.camX = 0;
     this.WORLD_W = W * 3;
 
-    // Background (lowest layer)
+    // Set up backgrounds
     if (window.FORGE_BG_URL) {
-      this.bgImg = this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
+      this.bg = this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
+    } else {
+      this.bg = null;
     }
 
     this.buildLevel();
 
-    // If no user BG and no tilemap, draw fallback bg rect
-    if (!window.FORGE_BG_URL) {
-      this.bgRect = this.add.graphics();
-      this.bgRect.fillStyle(hexN(CLR_BG), 1);
-      this.bgRect.fillRect(0, 0, W, H);
-      this.bgRect.setDepth(-10);
-    }
+    // Player art
+    this.playerImg = this.add.image(this.pX, this.pY, 'player_sprite').setDisplaySize(this.pW, this.pH);
 
     this.gfx = this.add.graphics();
-    this.scoreTxt = this.add.text(10, 10, 'Score: 0', { fontSize:'22px', color:'#fff' }).setScrollFactor(0);
-    this.livesTxt = this.add.text(W - 10, 10, 'Lives: 3', { fontSize:'22px', color:'#f00' }).setOrigin(1,0).setScrollFactor(0);
+    this.scoreTxt = this.add.text(10, 10, 'Score: 0', { fontSize:'22px', color:'#574b90', fontFamily:'sans-serif', fontStyle:'bold', stroke:'#fff', strokeThickness:2 }).setScrollFactor(0);
+    this.livesTxt = this.add.text(W - 10, 10, 'Lives: 3', { fontSize:'22px', color:'#f44336', fontFamily:'sans-serif' }).setOrigin(1,0).setScrollFactor(0);
 
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
 
-    // Player image (if art provided)
-    this.playerImg = this.add.image(this.pX, this.pY, 'player_sprite').setDisplaySize(this.pW, this.pH);
-    this.playerImg.setDepth(5);
+    // Touch jump
+    this.input.on('pointerdown', pointer => { this.jumpKey = true; });
+    this.input.on('pointerup', pointer   => { this.jumpKey = false; });
 
-    // Double-jump and var jump states for advanced feel
-    this.jumpHeldTime = 0;
-    this.jumpBtn = false;
+    // Keyboard up detection
+    this.input.keyboard.on('keydown-SPACE', () => { this.jumpKey = true; });
+    this.input.keyboard.on('keyup-SPACE', () => { this.jumpKey = false; });
+    this.input.keyboard.on('keydown-UP', () => { this.jumpKey = true; });
+    this.input.keyboard.on('keyup-UP', () => { this.jumpKey = false; });
+    this.input.keyboard.on('keydown-W', () => { this.jumpKey = true; });
+    this.input.keyboard.on('keyup-W', () => { this.jumpKey = false; });
   }
 
   buildLevelFromTiles(levelData) {
@@ -313,35 +317,29 @@ class GameScene extends Phaser.Scene {
     ];
     this.platforms.push(...plats);
 
-    // Coins above platforms
+    // Coins above platforms (gleaming trick tomes)
     for (const p of plats)
       for (let i = 0; i < 3; i++)
-        this.coins.push({ x: p.x + 20 + i * 36, y: p.y - 36, r: 10, collected: false });
+        this.coins.push({ x: p.x + 20 + i * 36, y: p.y - 36, r: 12, collected: false });
 
     // Enemies: patrol on platforms
     // TODO: add enemies that match the GDD obstacles (e.g. patrolling guards, creatures)
-    // We'll make "weasel" as a small rectangular enemy, and "kid" as a bigger one
-    // Place a "weasel" on every 2nd, a "kid" on every 4th
-    for (let i = 0; i < plats.length; ++i) {
-      const p = plats[i];
+    // Patrolling child (taller, faster), patrolling squirrel (small, bouncy)
+    for (const [i, p] of plats.entries()) {
       if (i % 3 === 1) {
-        // place a weasel; moves left-right
-        this.enemies.push({ 
-          x: p.x + 10, y: p.y - 28, vx: 60, w: 36, h: 24, px: p.x, pw: p.w, kind: 'weasel', dead: false
-        });
+        // Gnome-eating small animal - squirrel
+        this.enemies.push({ x: p.x + 20, y: p.y - 24, vx: 70, w: 32, h: 32, px: p.x, pw: p.w, animal: true });
       }
-      if (i % 4 === 1) {
-        // place a kid
-        this.enemies.push({ 
-          x: p.x + 60, y: p.y - 44, vx: 50, w: 36, h: 50, px: p.x, pw: p.w, kind: 'kid', dead: false
-        });
+      if (i % 4 === 0 && i > 1) {
+        // Mischievous child - taller, slower "crushing" enemy
+        this.enemies.push({ x: p.x + p.w-42, y: p.y - 38, vx: -45, w: 26, h: 56, px: p.x, pw: p.w, child: true });
       }
     }
 
     // Start position
     this.pX = 60; this.pY = H - 120;
 
-    // Goal (flag at end)
+    // Goal (prank flag at end)
     const lastP = plats[plats.length - 1];
     this.goal = { x: this.WORLD_W - 80, y: H - 130, w: 30, h: 70 };
   }
@@ -350,26 +348,26 @@ class GameScene extends Phaser.Scene {
     const dt = delta / 1000;
     const left  = this.cursors.left.isDown  || this.wasd.left.isDown;
     const right = this.cursors.right.isDown || this.wasd.right.isDown;
-    const jumpKey = this.cursors.up.isDown || this.cursors.space.isDown || this.wasd.up.isDown;
-    const jump  = Phaser.Input.Keyboard.JustDown(this.cursors.up)  ||
-                  Phaser.Input.Keyboard.JustDown(this.cursors.space) ||
-                  Phaser.Input.Keyboard.JustDown(this.wasd.up);
+    const jumpPressed = this.cursors.up.isDown || this.cursors.space.isDown || this.wasd.up.isDown || this.jumpKey;
 
     // Move
     this.pVX = left ? -this.WALK_V : right ? this.WALK_V : 0;
-    if (jump && this.onGround) { 
-      this.pVY = this.JUMP_V; 
-      this.onGround = false; 
-      this.jumpHeldTime = 0; 
-      this.jumpBtn = true;
+
+    // Variable jump (press-and-hold)
+    if ((Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+         Phaser.Input.Keyboard.JustDown(this.cursors.space) ||
+         Phaser.Input.Keyboard.JustDown(this.wasd.up) || this.jumpKey && !this.jumpHeld) && this.onGround) {
+      this.pVY = this.JUMP_V;
+      this.onGround = false;
+      this.jumpHeld = true;
+      this.jumpTime = 0;
     }
-    // Variable jump: keep going up for a short duration if still holding jump
-    if (this.pVY < 0 && jumpKey && this.jumpBtn && this.jumpHeldTime < 0.20) {
-      this.pVY -= 24; // short boost if held
-      this.jumpHeldTime += dt;
-    }
-    if (!jumpKey) {
-      this.jumpBtn = false;
+
+    if (jumpPressed && this.jumpHeld && this.jumpTime < this.MAX_JUMP_HOLD) {
+      this.pVY = this.JUMP_V;
+      this.jumpTime += dt;
+    } else if (!jumpPressed) {
+      this.jumpHeld = false;
     }
 
     this.pVY += this.GRAV * dt;
@@ -388,6 +386,8 @@ class GameScene extends Phaser.Scene {
         this.pY = p.y - this.pH;
         this.pVY = 0;
         this.onGround = true;
+        this.jumpHeld = false;
+        this.jumpTime = 0;
       }
     }
 
@@ -403,11 +403,13 @@ class GameScene extends Phaser.Scene {
     // Enemies patrol
     for (const e of this.enemies) {
       e.x += e.vx * dt;
-      if (e.x < e.px || e.x + e.w > e.px + e.pw) e.vx *= -1;
-      // Stomp detection
+      if (e.x < e.px) { e.x = e.px; e.vx *= -1; }
+      if (e.x + e.w > e.px + e.pw) { e.x = e.px + e.pw - e.w; e.vx *= -1; }
+
+      // Stomp detection (from above and falling)
       const stomped = this.pX + this.pW > e.x && this.pX < e.x + e.w &&
-                      this.pY + this.pH > e.y && this.pY + this.pH < e.y + e.h / 2 && this.pVY > 0;
-      if (stomped && !e.dead) { e.dead = true; this.score += 50; this.pVY = -500; }
+                      this.pY + this.pH > e.y && this.pY + this.pH < e.y + e.h/2 && this.pVY > 0;
+      if (stomped) { e.dead = true; this.score += 50; this.pVY = -500; }
       else if (!e.dead && this.pX + this.pW - 6 > e.x && this.pX + 6 < e.x + e.w &&
                this.pY + this.pH - 4 > e.y && this.pY < e.y + e.h) {
         this.loseLife(); return;
@@ -415,23 +417,19 @@ class GameScene extends Phaser.Scene {
     }
     this.enemies = this.enemies.filter(e => !e.dead);
 
-    // Goal — advance to next level or show Win
+    // Goal
     const g = this.goal;
     if (g && this.pX + this.pW > g.x && this.pX < g.x + g.w && this.pY + this.pH > g.y && this.pY < g.y + g.h)
-      this.nextLevel();
+      this.scene.start('Win', { score: this.score });
 
     // Camera follows player
     this.camX = Phaser.Math.Clamp(this.pX - W/2 + this.pW/2, 0, this.WORLD_W - W);
 
-    const _total = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
-    const _lvlSfx = _total > 1 ? ('  Lv ' + (this._levelIndex + 1) + '/' + _total) : '';
-    this.scoreTxt.setText('Score: ' + this.score + _lvlSfx);
+    this.scoreTxt.setText('Score: ' + this.score);
     this.livesTxt.setText('Lives: ' + this.lives);
 
-    // Sync player sprite position if using image
-    if (this.playerImg) {
-      this.playerImg.setPosition(this.pX - this.camX + this.pW/2, this.pY + this.pH/2);
-    }
+    // Draw gnome at correct position
+    if (this.playerImg) this.playerImg.setPosition(this.pX - this.camX + this.pW/2, this.pY + this.pH/2);
 
     this.draw();
   }
@@ -439,28 +437,20 @@ class GameScene extends Phaser.Scene {
   loseLife() {
     this.lives--;
     if (this.lives <= 0) {
-      if (window.ForgeScore) {
+      if (window.ForgeScore && typeof window.ForgeScore.show === 'function') {
         window.ForgeScore.show(this.score);
-        window.ForgeScore.onRestart(() => { this.scene.restart(); });
-        this.scene.pause();
-        return;
-      } else {
-        this.scene.start('GameOver', { score: this.score });
+        if (window.ForgeScore.onRestart) {
+          window.ForgeScore.onRestart(() => {
+            this.scene.restart();
+          });
+        }
         return;
       }
+      this.scene.start('GameOver', { score: this.score });
+      return;
     }
     this.pX = 60; this.pY = H - 120; this.pVX = 0; this.pVY = 0;
-    if (this.playerImg) this.playerImg.setPosition(this.pX - this.camX + this.pW/2, this.pY + this.pH/2);
-  }
-
-  nextLevel() {
-    const nextIdx = (this._levelIndex || 0) + 1;
-    const hasMore = window.FORGE_LEVEL_DATA && nextIdx < window.FORGE_LEVEL_DATA.length;
-    if (hasMore) {
-      this.scene.start('LevelComplete', { nextIdx, score: this.score, lives: this.lives });
-    } else {
-      this.scene.start('Win', { score: this.score });
-    }
+    if (this.playerImg) this.playerImg.setPosition(this.pX, this.pY);
   }
 
   draw() {
@@ -469,124 +459,122 @@ class GameScene extends Phaser.Scene {
 
     // Background
     // TODO: draw a parallax sky/theme background
-    // Simple parallax with storybook sky, some coloured rect/floating shapes
-    this.gfx.fillStyle(hexN('#ffe9a7'), 1);
-    this.gfx.fillRect(0, 0, W, H);
-    this.gfx.fillStyle(hexN('#afe4f2'), 1);
-    this.gfx.fillRect(0, 0, W, 180);
-    // whimsical clouds
-    for (let i = 0; i < 4; ++i) {
-      this.gfx.fillStyle(hexN('#fff7d6'), 0.38);
-      this.gfx.fillCircle(60 + i*110, 56 + 18*Math.sin(i), 32 + 10 * (i%2));
+    if (!this.bg) {
+      this.gfx.fillStyle(hexN(CLR_BG));
+      this.gfx.fillRect(0, 0, W, H);
+      // Add parallax whimsical "forest" with two bands
+      this.gfx.fillStyle(hexN('#dcedc1'), 1);
+      this.gfx.fillRect(0, H*0.7, W, H*0.3);
+      this.gfx.fillStyle(hexN('#b6d7a8'), 1);
+      this.gfx.fillRect(0, H*0.85, W, H*0.15);
+      // Cartoon trees
+      for (let t = 0; t < 5; t++) {
+        const tx = t * 110 + ((cx/2) % 110) - 40;
+        this.gfx.fillStyle(hexN('#95c47e'), 1);
+        this.gfx.fillRect(tx, H*0.64, 26, 58);
+        this.gfx.fillStyle(hexN('#a8e6cf'), 1);
+        this.gfx.fillCircle(tx + 13, H*0.64, 34);
+      }
     }
 
-    // Platforms
+    // Platforms - rounded whimsical grass
     this.gfx.fillStyle(hexN(CLR_PLATFORM));
-    for (const p of this.platforms) this.gfx.fillRect(p.x - cx, p.y, p.w, p.h);
+    for (const p of this.platforms) {
+      this.gfx.fillRect(p.x - cx, p.y, p.w, p.h);
+      this.gfx.fillStyle(hexN('#74b68e'), 1);
+      // rounded grass top
+      this.gfx.fillRect(p.x - cx, p.y, p.w, Math.ceil(p.h/3));
+    }
 
-    // Coins
+    // Coins - gleaming trick tomes (stacked yellow+white+purple)
     for (const c of this.coins) if (!c.collected) {
       this.gfx.fillStyle(hexN(CLR_COIN));
       this.gfx.fillCircle(c.x - cx, c.y, c.r);
-      // Draw a scroll (`trick scroll`) every 5th coin as per theme (alternating)
-      if (((c.x + c.y)|0)%5 === 0) {
-        this.gfx.fillStyle(hexN('#fffbe1'));
-        this.gfx.fillRect(c.x - cx - 7, c.y - 20, 14, 18);
-        this.gfx.lineStyle(2, hexN('#aea69f'), 0.5);
-        this.gfx.strokeRect(c.x - cx - 7, c.y - 20, 14, 18);
-      }
+      this.gfx.fillStyle(hexN('#fff99d')); // highlight
+      this.gfx.fillCircle(c.x - cx, c.y - 5, c.r/2.3);
+      this.gfx.fillStyle(hexN(CLR_GOAL));
+      this.gfx.fillRect(c.x - cx - c.r/2, c.y + 4, c.r, c.r/3);
     }
 
     // Enemies
     for (const e of this.enemies) {
-      if (e.kind === 'weasel') {
-        this.gfx.fillStyle(hexN('#e05a47'));
-        this.gfx.fillRect(e.x - cx, e.y, e.w, e.h);
-        // nose
-        this.gfx.fillStyle(hexN('#B91F1F'));
-        this.gfx.fillCircle(e.x - cx + e.w - 5, e.y + e.h/2, 5);
-        // eye
-        this.gfx.fillStyle(0x222222, 1);
-        this.gfx.fillCircle(e.x - cx + 8, e.y + 7, 3.5);
-      } else if (e.kind === 'kid') {
-        // children enemy: taller, blue shirt, brown hair
-        this.gfx.fillStyle(hexN('#8e9cff'));
-        this.gfx.fillRect(e.x - cx + 7, e.y + 15, e.w - 14, e.h - 18);
-        this.gfx.fillStyle(hexN('#D5C4A1'));
-        this.gfx.fillRect(e.x - cx + 11, e.y + 5, e.w - 22, 15);
-        // head/hair (rounded)
-        this.gfx.fillStyle(hexN('#633b1e'));
-        this.gfx.fillCircle(e.x - cx + e.w / 2, e.y + 15, 14);
-        this.gfx.fillStyle(hexN('#D5C4A1'));
-        this.gfx.fillCircle(e.x - cx + e.w / 2, e.y + 22, 9);
+      if (e.child) {
+        // Tall rectangle with a big head - mischievous child
+        this.gfx.fillStyle(hexN(CLR_ENEMY));
+        this.gfx.fillRect(e.x - cx, e.y + 18, e.w, e.h - 18);
+        this.gfx.fillStyle(hexN('#f7cac9'), 1);
+        this.gfx.fillCircle(e.x - cx + e.w/2, e.y + 12, e.w/1.15);
+        this.gfx.fillStyle(hexN('#46344e'), 1);
+        this.gfx.fillRect(e.x - cx + 2, e.y + e.h - 5, e.w - 4, 5); // shoe line
+      } else if (e.animal) {
+        // Small round body, squirrel tail :)
+        this.gfx.fillStyle(hexN('#e2787a'), 1);
+        this.gfx.fillCircle(e.x - cx + e.w/2, e.y + e.h/2, e.w/2);
+        this.gfx.fillStyle(hexN('#c96a58'), 1);
+        this.gfx.fillCircle(e.x - cx + e.w/2 + 14, e.y + 5, 10); // tail
+        this.gfx.fillStyle(hexN('#fff'), 1);
+        this.gfx.fillCircle(e.x - cx + e.w/2 + 7, e.y + e.h/2 - 6, 2); // eye
       } else {
+        // Basic enemy fallback
         this.gfx.fillStyle(hexN(CLR_ENEMY));
         this.gfx.fillRect(e.x - cx, e.y, e.w, e.h);
       }
     }
 
-    // Goal flag
+    // Goal flag - whimsical gnome prank flag
     if (this.goal) {
-      this.gfx.fillStyle(hexN(CLR_GOAL));
-      // wooden flag pole
-      this.gfx.fillRect(this.goal.x - cx, this.goal.y, 7, this.goal.h);
-      // flag (trick: storybook blue tip)
-      this.gfx.fillStyle(hexN('#8e9cff'));
-      this.gfx.fillRect(this.goal.x - cx + 5, this.goal.y + 5, 22, 18);
-      this.gfx.fillStyle(hexN('#fff'));
-      this.gfx.fillRect(this.goal.x - cx + 10, this.goal.y + 7, 9, 7);
+      this.gfx.fillStyle(hexN(CLR_GOAL), 1);
+      // pole
+      this.gfx.fillRect(this.goal.x - cx + this.goal.w/2 - 4, this.goal.y + 8, 8, this.goal.h - 10);
+      // flag triangle
+      this.gfx.fillStyle(hexN('#ffd700'), 1);
+      this.gfx.fillTriangle(
+        this.goal.x - cx + this.goal.w/2 + 4, this.goal.y + 10,
+        this.goal.x - cx + this.goal.w/2 + 54, this.goal.y + 34,
+        this.goal.x - cx + this.goal.w/2 + 4, this.goal.y + 54
+      );
+      // "Face" on flag
+      this.gfx.fillStyle(hexN('#ff8b94'), 1);
+      this.gfx.fillCircle(this.goal.x - cx + this.goal.w/2 + 22, this.goal.y + 30, 6);
     }
 
     // Player
     // TODO: draw themed player character with head, body, colour
-    if (!this.playerImg || !this.playerImg.texture.key) {
-      // Fallback: gnome with hat, body, colourful
-      const px = this.pX - cx;
-      const py = this.pY;
-      // body
-      this.gfx.fillStyle(hexN('#f7c948'));
-      this.gfx.fillRect(px+9, py+17, 18, 32);
-      // feet
-      this.gfx.fillStyle(hexN('#e05a47'));
-      this.gfx.fillRect(px+10, py+45, 6, 8);
-      this.gfx.fillRect(px+20, py+45, 6, 8);
-      // arms (sleeves)
-      this.gfx.fillStyle(hexN('#a6e3b5'));
-      this.gfx.fillRect(px+3, py+23, 8, 12);
-      this.gfx.fillRect(px+25, py+23, 8, 12);
-      // face
-      this.gfx.fillStyle(hexN('#fffbe1'));
-      this.gfx.fillRect(px+11, py+6, 14, 14);
-      // hat (pointed)
-      this.gfx.fillStyle(hexN('#8e9cff'));
-      this.gfx.fillTriangle(px+18, py-8, px+6, py+11, px+30, py+11);
-      // eye
-      this.gfx.fillStyle(0x222222,1);
-      this.gfx.fillCircle(px+15, py+13, 1.5);
-      this.gfx.fillCircle(px+21, py+13, 1.5);
-      // beard
-      this.gfx.fillStyle(hexN('#fff'));
-      this.gfx.fillRect(px+13, py+15, 10, 6);
+    // Instead, use image asset for player, but add a "gnome hat" on top in pure shapes
+    if (this.playerImg) {
+      // Draw a gnome hat (pink) above image using shape
+      let px = this.pX - this.camX + this.pW/2;
+      let py = this.pY - 14;
+      this.gfx.fillStyle(hexN('#ff8b94'), 1);
+      this.gfx.fillTriangle(
+        px, py - 24,
+        px - 15, py + 2,
+        px + 15, py + 2
+      );
+      this.gfx.fillStyle(hexN('#fff'), 1);
+      this.gfx.fillCircle(px, py - 22, 4);
+      // Player sprite is handled by this.playerImg (auto-positioned above)
+      // Add gnome "feet": two yellow ovals at base
+      this.gfx.fillStyle(hexN('#ffe082'), 1);
+      this.gfx.fillRect(px - 10, this.pY + this.pH - 6, 8, 8);
+      this.gfx.fillRect(px + 2, this.pY + this.pH - 6, 8, 8);
+    } else {
+      // Fallback: use rectangle body, circle head, gnome hat
+      let px = this.pX - this.camX + this.pW/2;
+      let py = this.pY + this.pH/2;
+      this.gfx.fillStyle(hexN(CLR_PLAYER), 1);
+      this.gfx.fillRect(this.pX - cx, this.pY, this.pW, this.pH);
+      this.gfx.fillStyle(hexN('#fff7c2'), 1);
+      this.gfx.fillCircle(px, this.pY + 16, 17); // head
+      this.gfx.fillStyle(hexN('#ff8b94'), 1);
+      this.gfx.fillTriangle(
+        px, this.pY-22,
+        px-15, this.pY+6,
+        px+15, this.pY+6
+      );
+      this.gfx.fillStyle(hexN('#fff'), 1);
+      this.gfx.fillCircle(px, this.pY-19, 4);
     }
-  }
-}
-
-// ── LEVEL COMPLETE ────────────────────────────────────────────────────────────
-class LevelCompleteScene extends Phaser.Scene {
-  constructor() { super('LevelComplete'); }
-  init(d) { this.nextIdx = d.nextIdx; this.score = d.score; this.lives = d.lives; }
-  create() {
-    this.cameras.main.setBackgroundColor('#001a10');
-    const total = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
-    this.add.text(W/2, 200, 'LEVEL COMPLETE!', { fontSize:'40px', color:'#ffd60a', fontStyle:'bold', fontFamily:'Arial' }).setOrigin(0.5);
-    this.add.text(W/2, 290, 'Score: ' + this.score, { fontSize:'26px', color:'#fff', fontFamily:'Arial' }).setOrigin(0.5);
-    this.add.text(W/2, 340, 'Next: Level ' + (this.nextIdx + 1) + ' of ' + total, { fontSize:'20px', color:'#aaa', fontFamily:'Arial' }).setOrigin(0.5);
-    this.add.text(W/2, 470, 'Tap to continue', { fontSize:'22px', color:'#4cc9f0', fontFamily:'Arial' }).setOrigin(0.5);
-    const s = this;
-    const go = () => s.scene.start('Game', { levelIndex: s.nextIdx, score: s.score, lives: s.lives });
-    this.input.on('pointerdown', go);
-    this.input.keyboard.on('keydown-SPACE', go);
-    this.time.delayedCall(4000, () => { if (s.scene.isActive('LevelComplete')) go(); });
   }
 }
 
@@ -597,18 +585,28 @@ class WinScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor(CLR_BG);
     // TODO: themed victory celebration
-    this.add.text(W/2, 180, 'GNOME VICTORY!', { fontSize:'44px', color:CLR_COIN, fontStyle:'bold', fontFamily:'Arial' }).setOrigin(0.5);
-    this.add.text(W/2, 250, 
-      'You pranked the humans and\nmastered the garden tricks!', 
-      { fontSize:'22px', color:CLR_GOAL, align:'center' }).setOrigin(0.5);
-    // Confetti shapes
-    const gfx = this.add.graphics();
-    for (let i=0; i<18; i++) {
-      gfx.fillStyle(hexN(['#f7c948','#e05a47','#8e9cff','#76b041'][i%4]), 1);
-      gfx.fillRect(90 + Math.random()*300, 310+Math.random()*100, 10, 18);
-    }
-    this.add.text(W/2, 380, 'Score: ' + this.score, { fontSize:'28px', color:'#fff' }).setOrigin(0.5);
-    this.add.text(W/2, 468, 'Tap to Play Again', { fontSize:'22px', color:'#aaa' }).setOrigin(0.5);
+    this.add.text(W/2, 180, 'YOU WIN!!!', { fontSize:'49px', color:CLR_GOAL, fontStyle:'bold', fontFamily:'sans-serif', stroke:'#fff', strokeThickness:2 }).setOrigin(0.5);
+    // Prank celebration with gnome + flag
+    let gfx = this.add.graphics();
+    // Big gold flag
+    gfx.fillStyle(hexN(CLR_GOAL),1);
+    gfx.fillRect(W/2 - 10, 260, 18, 66);
+    gfx.fillStyle(hexN('#ffd700'), 1);
+    gfx.fillTriangle(W/2 + 6, 265, W/2 + 52, 287, W/2 + 6, 314);
+    // Gnome cap
+    gfx.fillStyle(hexN(CLR_PLAYER),1);
+    gfx.fillRect(W/2-26, 334, 52, 38);
+    gfx.fillStyle(hexN('#fff7c2'),1);
+    gfx.fillCircle(W/2, 334, 24);
+    gfx.fillStyle(hexN('#ff8b94'),1);
+    gfx.fillTriangle(W/2, 314-30, W/2-19, 314, W/2+19,314);
+    // Eyes + cheerful face
+    gfx.fillStyle(hexN('#574b90'), 1);
+    gfx.fillCircle(W/2 - 6, 338, 3);
+    gfx.fillCircle(W/2 + 6, 338, 3);
+    gfx.fillRect(W/2-7,350,14,2);
+    this.add.text(W/2, 420, 'Score: ' + this.score, { fontSize:'32px', color:CLR_COIN, fontStyle:'bold', fontFamily:'sans-serif' }).setOrigin(0.5);
+    this.add.text(W/2, 490, 'Tap to Play Again', { fontSize:'22px', color:CLR_ENEMY }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.scene.start('Game'));
   }
 }
@@ -618,10 +616,10 @@ class GameOverScene extends Phaser.Scene {
   constructor() { super('GameOver'); }
   init(d) { this.score = d.score; }
   create() {
-    this.cameras.main.setBackgroundColor('#1a0000');
-    this.add.text(W/2, 280, 'GAME OVER', { fontSize:'42px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
-    this.add.text(W/2, 360, 'Score: ' + this.score, { fontSize:'28px', color:CLR_COIN }).setOrigin(0.5);
-    this.add.text(W/2, 460, 'Tap to Retry', { fontSize:'22px', color:'#aaa' }).setOrigin(0.5);
+    this.cameras.main.setBackgroundColor('#33000c');
+    this.add.text(W/2, 280, 'GAME OVER', { fontSize:'46px', color:CLR_ENEMY, fontStyle:'bold', fontFamily:'sans-serif', stroke:'#fff', strokeThickness:4 }).setOrigin(0.5);
+    this.add.text(W/2, 360, 'Score: ' + this.score, { fontSize:'30px', color:CLR_COIN, fontFamily:'sans-serif', fontStyle:'bold'}).setOrigin(0.5);
+    this.add.text(W/2, 460, 'Tap to Retry', { fontSize:'23px', color:CLR_PLAYER }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.scene.start('Game'));
   }
 }
@@ -631,7 +629,7 @@ new Phaser.Game({
   width:  window.FORGE_VIRTUAL_W || W,
   height: window.FORGE_VIRTUAL_H || H,
   backgroundColor: CLR_BG,
-  scene: [MenuScene, GameScene, LevelCompleteScene, WinScene, GameOverScene],
+  scene: [MenuScene, GameScene, WinScene, GameOverScene],
   scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
 });
   </script>

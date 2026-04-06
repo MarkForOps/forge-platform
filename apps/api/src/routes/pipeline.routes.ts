@@ -190,6 +190,114 @@ router.get("/:id/pipeline/prop", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** GET /projects/:id/pipeline/user-art — serve uploaded character/player art */
+router.get("/:id/pipeline/user-art", async (req, res, next) => {
+  try {
+    const project = await (prisma.project.findUnique as any)({
+      where: { id: param(req, "id") },
+      select: { userArtPath: true, customAssets: true },
+    });
+    const p = (project?.customAssets as any)?.charPath ?? project?.userArtPath;
+    if (!p || !fs.existsSync(p)) return res.status(404).end();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.sendFile(path.resolve(p));
+  } catch (err) { next(err); }
+});
+
+/** POST /projects/:id/pipeline/upload-sprite — upload a named entity+pose sprite */
+router.post("/:id/pipeline/upload-sprite", requireAuth, upload.single("sprite"), async (req, res, next) => {
+  try {
+    const id     = param(req, "id");
+    const entity = (req.query.entity as string) || "player";   // e.g. "player", "enemy", "boss"
+    const pose   = (req.query.pose   as string) || "idle";     // e.g. "idle", "walk", "jump"
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+
+    const project = await (prisma.project.findFirst as any)({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+    const spriteUrl = `${API_BASE}/projects/${id}/pipeline/sprite/${entity}/${pose}`;
+    const existing  = (project.customAssets as any) ?? {};
+    const sprites   = (existing.sprites as any) ?? {};
+    const entitySprites = sprites[entity] ?? {};
+
+    await (prisma.project.update as any)({
+      where: { id },
+      data: {
+        customAssets: {
+          ...existing,
+          sprites: {
+            ...sprites,
+            [entity]: { ...entitySprites, [pose]: { path: req.file.path, url: spriteUrl } },
+          },
+        },
+      },
+    });
+    // Also sync player→character for backward compat
+    if (entity === "player" && pose === "idle") {
+      await (prisma.project.update as any)({
+        where: { id },
+        data: { userArtPath: req.file.path, userArtUrl: spriteUrl },
+      });
+    }
+    return res.json({ entity, pose, url: spriteUrl });
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/sprite/:entity/:pose — serve a named entity+pose sprite */
+router.get("/:id/pipeline/sprite/:entity/:pose", async (req, res, next) => {
+  try {
+    const { entity, pose } = req.params as { entity: string; pose: string };
+    const project = await (prisma.project.findUnique as any)({
+      where: { id: param(req, "id") },
+      select: { customAssets: true },
+    });
+    const sprites = (project?.customAssets as any)?.sprites ?? {};
+    const spritePath = sprites[entity]?.[pose]?.path;
+    if (!spritePath || !fs.existsSync(spritePath)) return res.status(404).end();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.sendFile(path.resolve(spritePath));
+  } catch (err) { next(err); }
+});
+
+/** POST /projects/:id/pipeline/upload-splash-image — upload splash logo/bg */
+router.post("/:id/pipeline/upload-splash-image", requireAuth, upload.single("image"), async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+    const project = await (prisma.project.findFirst as any)({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+    const imgUrl  = `${API_BASE}/projects/${id}/pipeline/splash-image`;
+    const existing = (project.splashConfig as any) ?? {};
+    await (prisma.project.update as any)({ where: { id }, data: {
+      splashConfig: { ...existing, imagePath: req.file.path, imageUrl: imgUrl },
+    }});
+    return res.json({ url: imgUrl });
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/splash-image — serve splash logo/bg image */
+router.get("/:id/pipeline/splash-image", async (req, res, next) => {
+  try {
+    const project = await (prisma.project.findUnique as any)({
+      where: { id: param(req, "id") },
+      select: { splashConfig: true },
+    });
+    const p = (project?.splashConfig as any)?.imagePath;
+    if (!p || !fs.existsSync(p)) return res.status(404).end();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.sendFile(path.resolve(p));
+  } catch (err) { next(err); }
+});
+
 /** GET /projects/:id/pipeline/splash-config — return splash customisation JSON */
 router.get("/:id/pipeline/splash-config", requireAuth, async (req, res, next) => {
   try {

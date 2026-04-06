@@ -100,67 +100,139 @@ function GamePreview({ projectId }: { projectId: string }) {
   );
 }
 
-// ── Assets Manager ────────────────────────────────────────────────────────────
-function AssetSlot({ label, type, projectId, onUploaded }: {
-  label: string; type: "character" | "background" | "prop"; projectId: string; onUploaded: () => void;
+// ── Assets Manager ─────────────────────────────────────────────────────────────
+// Entity definitions: the types of game entities and their animation poses
+const ENTITY_DEFS: { id: string; label: string; icon: string; poses: string[] }[] = [
+  { id: "player",      label: "Player / Hero",     icon: "🦸", poses: ["idle", "walk", "jump", "fall", "attack", "hurt", "death"] },
+  { id: "enemy",       label: "Enemy (type 1)",     icon: "👾", poses: ["idle", "walk", "attack", "hurt", "death"] },
+  { id: "enemy2",      label: "Enemy (type 2)",     icon: "🤖", poses: ["idle", "walk", "attack", "hurt"] },
+  { id: "boss",        label: "Boss",               icon: "💀", poses: ["idle", "attack", "hurt", "death"] },
+  { id: "collectible", label: "Collectible / Coin", icon: "⭐", poses: ["default", "spin"] },
+  { id: "prop1",       label: "Prop / Item A",      icon: "📦", poses: ["default"] },
+  { id: "prop2",       label: "Prop / Item B",      icon: "🧪", poses: ["default"] },
+  { id: "hazard",      label: "Hazard / Obstacle",  icon: "⚡", poses: ["default"] },
+  { id: "background",  label: "Background Scene",   icon: "🌄", poses: ["layer1", "layer2"] },
+];
+
+function SpriteSlot({ projectId, entity, pose, sprites, onUploaded }: {
+  projectId: string; entity: string; pose: string;
+  sprites: Record<string, Record<string, { url: string }>>; onUploaded: () => void;
 }) {
-  const [preview, setPreview]   = useState<string | null>(null);
+  const [preview, setPreview]     = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [dirty, setDirty]       = useState(false);
-  const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
-  const urlSuffix = type === "background" ? "background" : type === "prop" ? "prop" : "user-art";
-  const currentUrl = `${base}/projects/${projectId}/pipeline/${urlSuffix}`;
+
+  // Special-case: background entity uses legacy route
+  const legacyUrl =
+    entity === "background" && pose === "layer1"
+      ? api.spriteUrl(projectId, "background", "layer1")
+      : entity === "player" && pose === "idle"
+        ? `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/projects/${projectId}/pipeline/user-art`
+        : null;
+  const currentUrl = sprites[entity]?.[pose]?.url || legacyUrl || api.spriteUrl(projectId, entity, pose);
 
   const handleFile = async (file: File) => {
     setPreview(URL.createObjectURL(file));
     setUploading(true);
     try {
-      await api.uploadAsset(projectId, type, file);
-      setDirty(true);
+      // Also sync background layer1 to the legacy background endpoint
+      if (entity === "background" && pose === "layer1") {
+        await api.uploadAsset(projectId, "background", file);
+      }
+      await api.uploadSprite(projectId, entity, pose, file);
       onUploaded();
-    } catch { alert("Upload failed — check file size (max 10 MB)"); setPreview(null); }
+    } catch { alert("Upload failed — check file size/format (PNG/JPG, max 10 MB)"); setPreview(null); }
     setUploading(false);
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs font-medium text-gray-400">{label}</p>
-      <label className="relative cursor-pointer group" onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] text-gray-500 capitalize text-center">{pose}</span>
+      <label className="relative cursor-pointer group"
+        onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
         onDragOver={e => e.preventDefault()}>
-        <div className="w-full h-28 rounded-xl border border-gray-700 bg-gray-900 overflow-hidden flex items-center justify-center group-hover:border-violet-500/60 transition-colors">
-          {preview ? (
-            <img src={preview} alt={label} className="w-full h-full object-cover" />
-          ) : (
-            <img src={currentUrl} alt={label} className="w-full h-full object-cover"
-              onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-          )}
-          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 rounded-xl">
-            {uploading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <><Upload className="w-4 h-4 text-white" /><span className="text-white text-xs">Replace</span></>}
+        <div className="w-full h-20 rounded-lg border border-gray-700 bg-gray-950 overflow-hidden flex items-center justify-center group-hover:border-violet-500/60 transition-colors">
+          {preview
+            ? <img src={preview} alt={pose} className="w-full h-full object-contain" />
+            : <img src={currentUrl} alt={pose} className="w-full h-full object-contain"
+                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
+          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 rounded-lg">
+            {uploading
+              ? <Loader2 className="w-4 h-4 text-white animate-spin" />
+              : <><Upload className="w-3.5 h-3.5 text-white" /><span className="text-white text-[10px]">Upload</span></>}
           </div>
         </div>
-        <input type="file" accept="image/*" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+        <input type="file" accept="image/*" className="sr-only"
+          onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
       </label>
-      {dirty && <p className="text-[10px] text-amber-400 flex items-center gap-1">⚠ Rebuild needed to apply</p>}
     </div>
   );
 }
 
 function AssetsManager({ projectId }: { projectId: string }) {
+  const [sprites, setSprites]         = useState<Record<string, Record<string, { url: string }>>>({});
+  const [expanded, setExpanded]       = useState<string>("player");
   const [rebuildNeeded, setRebuildNeeded] = useState(false);
+
+  useEffect(() => {
+    api.getSprites(projectId).then(s => setSprites(s)).catch(() => {});
+  }, [projectId]);
+
+  const handleUploaded = () => {
+    setRebuildNeeded(true);
+    api.getSprites(projectId).then(s => setSprites(s)).catch(() => {});
+  };
+
   return (
-    <div>
-      <h2 className="text-sm font-semibold text-gray-300 mb-3 flex items-center gap-2">
-        <ImageIcon className="w-4 h-4 text-violet-400" /> Art Assets
-        <span className="text-xs text-gray-600 font-normal">(drag & drop or click to replace)</span>
-      </h2>
-      <div className="grid grid-cols-3 gap-3">
-        <AssetSlot label="Character / Sprite" type="character"  projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
-        <AssetSlot label="Background Scene"   type="background" projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
-        <AssetSlot label="Props / Items"      type="prop"       projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2 mb-1">
+        <ImageIcon className="w-4 h-4 text-violet-400" />
+        <h2 className="text-sm font-semibold text-gray-300">Character & Asset Art</h2>
+        <span className="text-xs text-gray-600 font-normal">(click pose to upload PNG/JPG)</span>
       </div>
+      <p className="text-xs text-gray-500 mb-2">
+        Upload separate images for each character pose. Each slot maps to an entity type in your game — player, enemies, collectibles, props, and scene layers.
+      </p>
+
+      {ENTITY_DEFS.map(ent => {
+        const isOpen = expanded === ent.id;
+        const uploadedCount = Object.keys(sprites[ent.id] ?? {}).length;
+        return (
+          <div key={ent.id} className="border border-gray-800 rounded-xl overflow-hidden">
+            <button onClick={() => setExpanded(isOpen ? "" : ent.id)}
+              className="w-full flex items-center justify-between px-3 py-2.5 bg-gray-900 hover:bg-gray-800 transition-colors">
+              <div className="flex items-center gap-2">
+                <span className="text-base">{ent.icon}</span>
+                <span className="text-sm font-medium text-gray-200">{ent.label}</span>
+                {uploadedCount > 0 && (
+                  <span className="text-[10px] bg-violet-600/20 text-violet-400 border border-violet-500/20 px-1.5 py-0.5 rounded-full">
+                    {uploadedCount}/{ent.poses.length} uploaded
+                  </span>
+                )}
+              </div>
+              <span className="text-gray-600 text-xs">{isOpen ? "▲" : "▼"}</span>
+            </button>
+            {isOpen && (
+              <div className="p-3 bg-gray-900/30">
+                <div className="grid grid-cols-4 gap-2">
+                  {ent.poses.map(pose => (
+                    <SpriteSlot key={pose} projectId={projectId} entity={ent.id} pose={pose}
+                      sprites={sprites} onUploaded={handleUploaded} />
+                  ))}
+                </div>
+                {ent.id === "player" && (
+                  <p className="mt-2 text-[10px] text-gray-600">
+                    Tip: each pose should be a separate PNG showing that action. The game reads these at runtime.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+
       {rebuildNeeded && (
-        <p className="mt-3 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
-          ⚠ You uploaded new art — use <strong>Rebuild from scratch</strong> (in the Pipeline panel) to apply it to your game.
+        <p className="mt-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+          ⚠ You uploaded new art — use <strong>Rebuild</strong> (in the Pipeline panel) to apply it to your game.
         </p>
       )}
     </div>
@@ -234,15 +306,26 @@ function PlatformPreparation({ platforms }: { platforms: string[] }) {
 
 // ── Splash Page Editor ────────────────────────────────────────────────────────
 function SplashEditor({ projectId, gameTitle }: { projectId: string; gameTitle: string }) {
-  const [cfg, setCfg]     = useState({ title: gameTitle, subtitle: "Tap anywhere to play", bgColor: "#0d1b2a", textColor: "#ffffff", accentColor: "#7c3aed" });
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved]   = useState(false);
+  const [cfg, setCfg]         = useState({ title: gameTitle, subtitle: "Tap anywhere to play", bgColor: "#0d1b2a", textColor: "#ffffff", accentColor: "#7c3aed" });
+  const [saving, setSaving]   = useState(false);
+  const [saved, setSaved]     = useState(false);
+  const [imgPreview, setImgPreview] = useState<string | null>(null);
+  const [imgUploading, setImgUploading] = useState(false);
+  const splashImgUrl = api.splashImageUrl(projectId);
 
   useEffect(() => {
     api.getSplashConfig(projectId).then(r => {
       if (r.data && Object.keys(r.data).length) setCfg(prev => ({ ...prev, ...r.data }));
     }).catch(() => {});
   }, [projectId]);
+
+  const handleSplashImage = async (file: File) => {
+    setImgPreview(URL.createObjectURL(file));
+    setImgUploading(true);
+    try { await api.uploadSplashImage(projectId, file); }
+    catch { alert("Image upload failed"); setImgPreview(null); }
+    setImgUploading(false);
+  };
 
   const save = async () => {
     setSaving(true);
@@ -263,7 +346,30 @@ function SplashEditor({ projectId, gameTitle }: { projectId: string; gameTitle: 
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-sm font-semibold text-gray-300 flex items-center gap-2">🎬 Splash / Menu Screen</h2>
-      <p className="text-xs text-gray-500">These values are passed to the game's menu scene on the next rebuild.</p>
+      <p className="text-xs text-gray-500">Customise the menu/splash screen. Changes apply on next Rebuild.</p>
+
+      {/* Logo / background image upload */}
+      <div className="flex flex-col gap-1">
+        <span className="text-xs text-gray-400">Logo or splash background image (PNG/JPG)</span>
+        <label className="relative cursor-pointer group"
+          onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleSplashImage(f); }}
+          onDragOver={e => e.preventDefault()}>
+          <div className="w-full h-24 rounded-xl border border-gray-700 bg-gray-950 overflow-hidden flex items-center justify-center group-hover:border-violet-500/60 transition-colors">
+            {imgPreview
+              ? <img src={imgPreview} alt="splash" className="h-full object-contain" />
+              : <img src={splashImgUrl} alt="splash" className="h-full object-contain"
+                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
+            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 rounded-xl">
+              {imgUploading
+                ? <Loader2 className="w-5 h-5 text-white animate-spin" />
+                : <><Upload className="w-4 h-4 text-white" /><span className="text-white text-xs">Upload image</span></>}
+            </div>
+          </div>
+          <input type="file" accept="image/*" className="sr-only"
+            onChange={e => { const f = e.target.files?.[0]; if (f) handleSplashImage(f); }} />
+        </label>
+      </div>
+
       <div className="grid grid-cols-2 gap-3">
         {field("Game Title", "title")}
         {field("Subtitle / Tagline", "subtitle")}
@@ -271,13 +377,21 @@ function SplashEditor({ projectId, gameTitle }: { projectId: string; gameTitle: 
         {field("Text Color", "textColor", "color")}
         {field("Accent / Button Color", "accentColor", "color")}
       </div>
+
       {/* Live preview */}
-      <div className="rounded-xl overflow-hidden border border-gray-800" style={{ background: cfg.bgColor, padding: "24px", textAlign: "center" }}>
-        <div style={{ fontSize: "22px", fontWeight: "bold", color: cfg.textColor, fontFamily: "Arial" }}>{cfg.title || "Game Title"}</div>
-        <div style={{ fontSize: "13px", color: cfg.textColor, opacity: 0.7, marginTop: "8px", fontFamily: "Arial" }}>{cfg.subtitle}</div>
-        <div style={{ marginTop: "16px", background: cfg.accentColor, color: "#fff", borderRadius: "8px", padding: "8px 24px", display: "inline-block", fontSize: "13px", fontFamily: "Arial" }}>Play</div>
+      <div className="rounded-xl overflow-hidden border border-gray-800 relative" style={{ background: cfg.bgColor, padding: "24px", textAlign: "center" }}>
+        {(imgPreview || splashImgUrl) && (
+          <img src={imgPreview || splashImgUrl} alt="bg"
+            className="absolute inset-0 w-full h-full object-cover opacity-30"
+            onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+        )}
+        <div className="relative z-10">
+          <div style={{ fontSize: "22px", fontWeight: "bold", color: cfg.textColor, fontFamily: "Arial" }}>{cfg.title || "Game Title"}</div>
+          <div style={{ fontSize: "13px", color: cfg.textColor, opacity: 0.7, marginTop: "8px", fontFamily: "Arial" }}>{cfg.subtitle}</div>
+          <div style={{ marginTop: "16px", background: cfg.accentColor, color: "#fff", borderRadius: "8px", padding: "8px 24px", display: "inline-block", fontSize: "13px", fontFamily: "Arial" }}>Play</div>
+        </div>
       </div>
-      <p className="text-[10px] text-amber-400">⚠ Splash changes apply after <strong>Rebuild from scratch</strong>.</p>
+      <p className="text-[10px] text-amber-400">⚠ Splash changes apply after <strong>Rebuild</strong>.</p>
       <button onClick={save} disabled={saving}
         className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold rounded-xl disabled:opacity-50 transition-colors self-start">
         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? "✓ Saved" : "Save splash config"}
@@ -494,7 +608,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
                 <button onClick={handleRebuild} disabled={rebuilding}
                   className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-gray-500 rounded-xl text-xs transition-colors disabled:opacity-50">
                   {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                  Rebuild from scratch
+                  Rebuild
                 </button>
               </div>
             )}
@@ -823,7 +937,7 @@ function NewGameStudio() {
                     <button onClick={handleRebuild} disabled={rebuilding}
                       className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-gray-500 rounded-xl text-xs transition-colors disabled:opacity-50">
                       {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                      Rebuild from scratch
+                      Rebuild
                     </button>
                   </>
                 )}

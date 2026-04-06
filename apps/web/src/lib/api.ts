@@ -57,7 +57,7 @@ export const api = {
   saveScoringConfig: (projectId: string, scoringConfig: object) =>
     client.put(`/projects/${projectId}/scoring`, { scoringConfig }),
 
-  // Asset uploads
+  // Asset uploads (legacy 3-slot)
   uploadAsset: (projectId: string, type: "character" | "background" | "prop", file: File) => {
     const form = new FormData();
     form.append("asset", file);
@@ -65,11 +65,34 @@ export const api = {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
-  assetUrl: (projectId: string, type: "character" | "background") => {
+
+  // Per-entity sprite management
+  uploadSprite: (projectId: string, entity: string, pose: string, file: File) => {
+    const form = new FormData();
+    form.append("sprite", file);
+    return client.post(
+      `/projects/${projectId}/pipeline/upload-sprite?entity=${encodeURIComponent(entity)}&pose=${encodeURIComponent(pose)}`,
+      form,
+      { headers: { "Content-Type": "multipart/form-data" } }
+    );
+  },
+  spriteUrl: (projectId: string, entity: string, pose: string) => {
     const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
-    return type === "background"
-      ? `${base}/projects/${projectId}/pipeline/background`
-      : `${base}/projects/${projectId}/pipeline/user-art`;
+    return `${base}/projects/${projectId}/pipeline/sprite/${encodeURIComponent(entity)}/${encodeURIComponent(pose)}`;
+  },
+  getSprites: (projectId: string) => client.get(`/projects/${projectId}`).then(r => (r.data?.customAssets?.sprites ?? {})),
+
+  // Splash image
+  uploadSplashImage: (projectId: string, file: File) => {
+    const form = new FormData();
+    form.append("image", file);
+    return client.post(`/projects/${projectId}/pipeline/upload-splash-image`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+  splashImageUrl: (projectId: string) => {
+    const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
+    return `${base}/projects/${projectId}/pipeline/splash-image`;
   },
 
   // Level editor
