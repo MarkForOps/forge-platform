@@ -1,0 +1,13 @@
+{
+  "name": "@forge/game-design-agent",
+  "version": "1.0.0",
+  "description": "Game Design Document generator agent — spec: platform-specs/01-game-design.md",
+  "main": "src/index.ts",
+  "scripts": {
+    "run": "tsx src/index.ts",
+    "test:fox-forest": "tsx src/run-sample.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

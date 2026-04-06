@@ -1,10 +1,29 @@
 import { Queue } from "bullmq";
-import { redis } from "./redis";
+import { createRedis } from "./redis";
 
 /**
- * BullMQ queue definitions.
- * pipeline — processes game creation jobs stage by stage.
- * publish  — handles App Store / Google Play submission jobs.
+ * BullMQ queue definitions — created lazily so the API server boots
+ * even when Redis is unavailable. Auth and project CRUD work without Redis;
+ * only pipeline/publish features require it.
  */
-export const pipelineQueue = new Queue("pipeline", { connection: redis });
-export const publishQueue = new Queue("publish", { connection: redis });
+
+let _pipelineQueue: Queue | null = null;
+let _publishQueue: Queue | null = null;
+
+export function getPipelineQueue(): Queue {
+  if (!_pipelineQueue) {
+    _pipelineQueue = new Queue("pipeline", { connection: createRedis() });
+  }
+  return _pipelineQueue;
+}
+
+export function getPublishQueue(): Queue {
+  if (!_publishQueue) {
+    _publishQueue = new Queue("publish", { connection: createRedis() });
+  }
+  return _publishQueue;
+}
+
+/** Back-compat named exports — these DO NOT connect at import time */
+export const pipelineQueue = { add: (...args: any[]) => getPipelineQueue().add(...args) } as unknown as Queue;
+export const publishQueue  = { add: (...args: any[]) => getPublishQueue().add(...args)  } as unknown as Queue;

@@ -1,15 +1,14 @@
 import { Redis } from "ioredis";
 
 /**
- * Singleton Redis client used by BullMQ queues and the pipeline worker.
- * Reads REDIS_URL from environment (defaults to localhost for dev).
+ * Creates a Redis client for BullMQ workers.
+ * Called lazily (only when a pipeline job is actually started).
  */
-const globalForRedis = globalThis as unknown as { redis: Redis };
-
-export const redis =
-  globalForRedis.redis ||
-  new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
+export function createRedis(): Redis {
+  return new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
     maxRetriesPerRequest: null, // Required by BullMQ
   });
+}
 
-if (process.env.NODE_ENV !== "production") globalForRedis.redis = redis;
+/** @deprecated — use createRedis() for BullMQ connections */
+export const redis = { url: process.env.REDIS_URL || "redis://localhost:6379" };

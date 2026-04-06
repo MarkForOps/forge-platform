@@ -54,6 +54,7 @@ export function SignIn() {
             <Input
               label="Email"
               type="email"
+              autoComplete="email"
               placeholder="you@example.com"
               value={email}
               onChange={e => setEmail(e.target.value)}
@@ -62,6 +63,7 @@ export function SignIn() {
             <Input
               label="Password"
               type="password"
+              autoComplete="current-password"
               placeholder="••••••••"
               value={password}
               onChange={e => setPassword(e.target.value)}

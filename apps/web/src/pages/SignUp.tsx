@@ -62,9 +62,9 @@ export function SignUp() {
           )}
 
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
-            <Input label="Email" type="email" placeholder="you@example.com"
+            <Input label="Email" type="email" autoComplete="email" placeholder="you@example.com"
               value={email} onChange={e => setEmail(e.target.value)} required />
-            <Input label="Password" type="password" placeholder="8+ characters"
+            <Input label="Password" type="password" autoComplete="new-password" placeholder="8+ characters"
               value={password} onChange={e => setPassword(e.target.value)} required />
             <Button type="submit" size="lg" isLoading={isLoading} className="w-full mt-2">
               Create free account

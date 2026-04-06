@@ -9,7 +9,10 @@ export function useAuth() {
 
   useEffect(() => {
     api.me()
-      .then(r => setUser(r.data.user))
+      .then(r => {
+        // validateStatus means 401 returns normally with no user
+        setUser(r.status === 200 ? r.data.user : null);
+      })
       .catch(() => setUser(null))
       .finally(() => setIsLoading(false));
   }, []);

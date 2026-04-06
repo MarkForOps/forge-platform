@@ -4,6 +4,8 @@ import type { Project, PipelineStatus } from "./types";
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000",
   withCredentials: true,
+  // Don't throw on 401 — unauthenticated checks are expected and handled by callers
+  validateStatus: (status) => status < 500,
 });
 
 export const api = {
@@ -14,6 +16,10 @@ export const api = {
     client.post<{ user: any }>("/auth/signin", { email, password }),
   signOut: () => client.post("/auth/signout"),
   me: () => client.get<{ user: any }>("/auth/me"),
+
+  // Settings
+  getApiKeyStatus: () => client.get<{ configured: boolean; hint: string | null }>("/settings/api-key"),
+  saveApiKey: (apiKey: string) => client.put<{ success: boolean; hint: string }>("/settings/api-key", { apiKey }),
 
   // Projects
   createProject: (description: string) =>

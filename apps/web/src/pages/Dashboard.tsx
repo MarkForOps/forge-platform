@@ -1,10 +1,13 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Gamepad2, Clock, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { ApiKeyModal } from "../components/ui/ApiKeyModal";
 import { useProjects } from "../hooks/useProject";
 import { useAuth } from "../hooks/useAuth";
+import { api } from "../lib/api";
 import type { Project } from "../lib/types";
 import clsx from "clsx";
 
@@ -61,9 +64,20 @@ export function Dashboard() {
   const { user } = useAuth();
   const { projects, isLoading } = useProjects();
   const active = projects.filter(p => p.status !== "ARCHIVED");
+  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+
+  // Prompt for API key if none is configured
+  useEffect(() => {
+    api.getApiKeyStatus()
+      .then(r => { if (r.status === 200 && !r.data.configured) setShowApiKeyModal(true); })
+      .catch(() => {});
+  }, []);
 
   return (
     <AppShell>
+      {showApiKeyModal && (
+        <ApiKeyModal onClose={() => setShowApiKeyModal(false)} />
+      )}
       <div className="p-8 max-w-6xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">

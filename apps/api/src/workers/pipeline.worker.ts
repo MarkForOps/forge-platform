@@ -1,9 +1,13 @@
 import { Worker, Job } from "bullmq";
-import { redis } from "../lib/redis";
+import { createRedis } from "../lib/redis";
 import { prisma } from "../lib/prisma";
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 
-const client = new Anthropic();
+function getOpenAI(): OpenAI {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("OPENAI_API_KEY is not set — configure it in Settings.");
+  return new OpenAI({ apiKey });
+}
 
 /**
  * Pipeline worker — processes game creation jobs from the "pipeline" queue.
@@ -61,7 +65,7 @@ const worker = new Worker(
       data: { status: "READY", currentStage: 7 },
     });
   },
-  { connection: redis }
+  { connection: createRedis() }
 );
 
 /**
@@ -77,18 +81,24 @@ async function runAgent(
   await prisma.project.update({ where: { id: projectId }, data: { currentStage: stage } });
 
   const start = Date.now();
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-5",
+  const openai = getOpenAI();
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o",
     max_tokens: 8000,
-    system: `You are a specialized AI agent in a game development pipeline.
+    messages: [
+      {
+        role: "system",
+        content: `You are a specialized AI agent in a game development pipeline.
 Read the specified markdown file completely before taking any action.
 Execute every step as written. Write all output files as specified.
 Never skip steps. Never ask for clarification — make reasonable decisions and document them.`,
-    messages: [{ role: "user", content: instruction }],
+      },
+      { role: "user", content: instruction },
+    ],
   });
 
-  const output = response.content[0].type === "text" ? response.content[0].text : "";
-  const tokensUsed = response.usage.input_tokens + response.usage.output_tokens;
+  const output = response.choices[0].message.content ?? "";
+  const tokensUsed = response.usage ? response.usage.prompt_tokens + response.usage.completion_tokens : 0;
 
   await prisma.agentLog.create({
     data: {

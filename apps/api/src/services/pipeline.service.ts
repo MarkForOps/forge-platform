@@ -1,5 +1,5 @@
 import { prisma } from "../lib/prisma";
-import { pipelineQueue, publishQueue } from "../lib/queue";
+import { getPipelineQueue, getPublishQueue } from "../lib/queue";
 
 /**
  * PipelineService — manages job queuing and status retrieval
@@ -17,7 +17,7 @@ export class PipelineService {
       throw Object.assign(new Error("Pipeline already started for this project"), { status: 409 });
     }
 
-    const job = await pipelineQueue.add("run-pipeline", {
+    const job = await getPipelineQueue().add("run-pipeline", {
       projectId,
       description: project.description,
     });
@@ -69,7 +69,7 @@ export class PipelineService {
       throw Object.assign(new Error("Project must be READY before publishing"), { status: 400 });
     }
 
-    const job = await publishQueue.add("publish-game", { projectId, platform });
+    const job = await getPublishQueue().add("publish-game", { projectId, platform });
     await prisma.pipelineJob.create({
       data: { projectId, jobId: job.id!, status: "QUEUED", type: "publish" },
     });

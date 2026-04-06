@@ -1,0 +1,12 @@
+{
+  "name": "@forge/shared-types",
+  "version": "1.0.0",
+  "description": "Shared TypeScript types for all Forge pipeline agents",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
