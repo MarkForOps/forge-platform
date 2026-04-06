@@ -7,8 +7,11 @@ RULES:
 - Output ONLY raw JavaScript — no markdown fences, no explanation.
 - Keep every line of the scaffold. Add code where marked TODO.
 - Canvas 480x800, Phaser.AUTO renderer.
-- Use ONLY coloured shapes/rects/circles — no image files.
-- Must include: main menu, game loop, score, lives/timer, game over with restart.`;
+- Use coloured shapes/rects/circles for all entities. The preload() method handles custom sprites — do NOT remove it.
+- Must include: main menu, game loop, score, lives/timer, game over with restart.
+
+CUSTOM SPRITES — window.FORGE_SPRITES may contain { player: { idle }, background: { layer1 } }.
+The scaffold's preload() loads these; use this.textures.exists() to swap sprites for shapes in draw().`;
 
 export const ARCADE_SCAFFOLD = `
 const W = 480, H = 800;
@@ -38,6 +41,13 @@ class MenuScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
+  preload() {
+    const S = window.FORGE_SPRITES || {};
+    if (S.player && S.player.idle)            this.load.image('spr_player', S.player.idle);
+    if (S.background && S.background.layer1)  this.load.image('spr_bg', S.background.layer1);
+    else if (window.FORGE_BG_URL)             this.load.image('spr_bg', window.FORGE_BG_URL);
+  }
+
   create() {
     this.score    = 0;
     this.lives    = 3;
@@ -46,6 +56,14 @@ class GameScene extends Phaser.Scene {
     this.pickups  = [];
 
     this.gfx = this.add.graphics();
+
+    // Sprite objects (used when custom art is uploaded)
+    if (this.textures.exists('spr_bg'))
+      this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
+    this._playerSpr = this.textures.exists('spr_player')
+      ? this.add.image(W/2, H - 80, 'spr_player').setDisplaySize(44 * 2, 44 * 2).setDepth(5)
+      : null;
+
     this.scoreTxt = this.add.text(W/2, 20, 'Score: 0', { fontSize:'26px', color:'#fff' }).setOrigin(0.5, 0);
     this.livesTxt = this.add.text(W-10, 20, '❤❤❤', { fontSize:'22px', color:'#f00' }).setOrigin(1, 0);
 
@@ -113,10 +131,13 @@ class GameScene extends Phaser.Scene {
 
   draw() {
     this.gfx.clear();
-    // Background
-    // TODO: draw a themed background (stars, waves, patterns, etc.)
-    this.gfx.fillStyle(hexN(CLR_BG));
-    this.gfx.fillRect(0, 0, W, H);
+
+    // Background (skip gfx fill if background sprite is in use)
+    if (!this.textures.exists('spr_bg')) {
+      // TODO: draw a themed background (stars, waves, patterns, etc.)
+      this.gfx.fillStyle(hexN(CLR_BG));
+      this.gfx.fillRect(0, 0, W, H);
+    }
 
     // Entities
     for (const e of this.entities) {
@@ -124,10 +145,14 @@ class GameScene extends Phaser.Scene {
       this.gfx.fillCircle(e.x, e.y, e.r);
     }
 
-    // Player
-    // TODO: draw themed player character
-    this.gfx.fillStyle(hexN(CLR_PLAYER));
-    this.gfx.fillRect(this.pX - this.pW/2, this.pY - this.pH/2, this.pW, this.pH);
+    // Player — sprite or shape fallback
+    if (this._playerSpr) {
+      this._playerSpr.setPosition(this.pX, this.pY);
+    } else {
+      // TODO: draw themed player character
+      this.gfx.fillStyle(hexN(CLR_PLAYER));
+      this.gfx.fillRect(this.pX - this.pW/2, this.pY - this.pH/2, this.pW, this.pH);
+    }
   }
 }
 

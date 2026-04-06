@@ -362,8 +362,33 @@ async function stage5_Build(
   const publicUrl  = `${API_BASE}/games/${projectId}`;
   const ogImageUrl = hasBg ? `${API_BASE}/projects/${projectId}/pipeline/background` : "";
 
+  // ── Query custom sprite URLs from DB ────────────────────────────────────────
+  // Structure: { player: { idle: url, walk: url, jump: url }, enemy: { idle: url }, ... }
+  let forgeSprites: Record<string, Record<string, string>> = {};
+  try {
+    const proj = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { customAssets: true, userArtUrl: true },
+    });
+    const ca         = (proj?.customAssets as any) ?? {};
+    const spriteData = (ca.sprites ?? {}) as Record<string, Record<string, { url: string }>>;
+    for (const [entity, poses] of Object.entries(spriteData)) {
+      forgeSprites[entity] = {};
+      for (const [pose, info] of Object.entries(poses as Record<string, { url: string }>)) {
+        if (info?.url) (forgeSprites[entity] as Record<string, string>)[pose] = info.url;
+      }
+    }
+    // Legacy fallback: player.idle from userArtUrl if no sprite-manager upload exists
+    if (!forgeSprites.player?.idle && proj?.userArtUrl) {
+      forgeSprites.player = { ...(forgeSprites.player ?? {}), idle: proj.userArtUrl };
+    }
+  } catch (e) {
+    console.warn("[Forge] Could not load custom sprites for project:", projectId, e);
+  }
+
   const forgeGlobals = `
 window.FORGE_BG_URL = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
+window.FORGE_SPRITES = ${JSON.stringify(forgeSprites)};
 window.FORGE_LEVELS_URL = '${API_BASE}/games/${projectId}/levels';
 window.FORGE_LEVEL_DATA = null;
 // DeviceAdapter — ensure Phaser scale mode is set correctly

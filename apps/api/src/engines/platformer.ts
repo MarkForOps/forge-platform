@@ -7,9 +7,14 @@ STRICT RULES — violating any of these will break the game:
 - Keep every line of the scaffold. Add code ONLY where marked TODO.
 - Canvas 480×800, Phaser.AUTO renderer.
 - Use: width: window.FORGE_VIRTUAL_W||480, height: window.FORGE_VIRTUAL_H||800, scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH }
-- Use ONLY coloured shapes — NO image files, NO asset loads.
+- Use coloured shapes for all entities. The preload() method already handles custom sprites — do NOT remove it.
 - Must include: player movement + variable jump, enemies, coins, 3 lives, level win condition.
 - Keep buildLevelFromTiles() and the FORGE_LEVEL_DATA check in buildLevel() intact.
+
+CUSTOM SPRITES — window.FORGE_SPRITES is pre-populated with uploaded art URLs:
+  { player: { idle, walk, jump }, enemy: { idle }, background: { layer1 } }
+The scaffold's preload() already loads these. In draw() the scaffold checks this.textures.exists()
+to use sprites instead of shapes — keep the sprite fallback logic intact.
 
 PHASER GRAPHICS API — use ONLY these methods on this.gfx / any graphics object:
   graphics.fillStyle(0xRRGGBB, alpha)      ← colour as hex NUMBER, not string
@@ -62,6 +67,21 @@ class MenuScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
+  preload() {
+    // Load custom sprites uploaded in the Forge Studio (URLs injected by build pipeline).
+    // Falls back gracefully to coloured shapes when no sprites are uploaded.
+    const S = window.FORGE_SPRITES || {};
+    if (S.player) {
+      if (S.player.idle)   this.load.image('spr_player',      S.player.idle);
+      if (S.player.jump)   this.load.image('spr_player_jump', S.player.jump);
+      if (S.player.walk)   this.load.image('spr_player_walk', S.player.walk);
+    }
+    if (S.enemy  && S.enemy.idle)             this.load.image('spr_enemy', S.enemy.idle);
+    if (S.enemy2 && S.enemy2.idle)            this.load.image('spr_enemy2', S.enemy2.idle);
+    if (S.background && S.background.layer1)  this.load.image('spr_bg', S.background.layer1);
+    else if (window.FORGE_BG_URL)             this.load.image('spr_bg', window.FORGE_BG_URL);
+  }
+
   create(data) {
     // Carry over level index, score, lives from previous level (or start fresh)
     const d = data || {};
@@ -88,6 +108,17 @@ class GameScene extends Phaser.Scene {
     this.buildLevel();
 
     this.gfx = this.add.graphics();
+
+    // ── Sprite objects (used when custom art is uploaded) ───────────────────
+    // Background sprite (placed at depth -10, below all game objects)
+    if (this.textures.exists('spr_bg'))
+      this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
+    // Player sprite (positioned each frame in draw(); null = use gfx fallback)
+    this._playerSpr = this.textures.exists('spr_player')
+      ? this.add.image(0, 0, 'spr_player').setDepth(5)
+      : null;
+    // ────────────────────────────────────────────────────────────────────────
+
     const totalLevels = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
     const levelLabel  = totalLevels > 1 ? (' Lv ' + (this._levelIndex + 1) + '/' + totalLevels) : '';
     this.scoreTxt = this.add.text(10, 10, 'Score: ' + this.score + levelLabel, { fontSize:'22px', color:'#fff' }).setScrollFactor(0);
@@ -283,10 +314,14 @@ class GameScene extends Phaser.Scene {
   draw() {
     this.gfx.clear();
     const cx = this.camX;
-    // Background
-    // TODO: draw a parallax sky/theme background
-    this.gfx.fillStyle(hexN(CLR_BG));
-    this.gfx.fillRect(0, 0, W, H);
+
+    // ── Background ──────────────────────────────────────────────────────────
+    // Skip gfx fill if a background sprite is already placed as a Phaser image.
+    if (!this.textures.exists('spr_bg')) {
+      // TODO: draw a parallax sky/theme background
+      this.gfx.fillStyle(hexN(CLR_BG));
+      this.gfx.fillRect(0, 0, W, H);
+    }
 
     // Platforms
     this.gfx.fillStyle(hexN(CLR_PLATFORM));
@@ -296,9 +331,22 @@ class GameScene extends Phaser.Scene {
     this.gfx.fillStyle(hexN(CLR_COIN));
     for (const c of this.coins) if (!c.collected) this.gfx.fillCircle(c.x - cx, c.y, c.r);
 
-    // Enemies
-    this.gfx.fillStyle(hexN(CLR_ENEMY));
-    for (const e of this.enemies) this.gfx.fillRect(e.x - cx, e.y, e.w, e.h);
+    // Enemies — use uploaded sprite when available, otherwise coloured rect
+    const hasSprEnemy = this.textures.exists('spr_enemy');
+    for (const e of this.enemies) {
+      if (hasSprEnemy) {
+        // Lazy-create per-enemy image objects; cache them on the enemy object
+        if (!e._img) {
+          e._img = this.add.image(0, 0, 'spr_enemy').setDepth(4);
+          e._img.setDisplaySize(e.w * 2.0, e.h * 2.0);
+        }
+        e._img.setPosition(e.x - cx + e.w / 2, e.y + e.h / 2);
+        e._img.setFlipX(e.vx < 0);
+      } else {
+        this.gfx.fillStyle(hexN(CLR_ENEMY));
+        this.gfx.fillRect(e.x - cx, e.y, e.w, e.h);
+      }
+    }
 
     // Goal flag
     if (this.goal) {
@@ -306,37 +354,51 @@ class GameScene extends Phaser.Scene {
       this.gfx.fillRect(this.goal.x - cx, this.goal.y, this.goal.w, this.goal.h);
     }
 
-    // Player — direction-aware, multi-frame shape
-    // TODO: replace with themed sprite sheet using this.playerImg
+    // ── Player ──────────────────────────────────────────────────────────────
     const px = this.pX - cx;
     const py = this.pY;
     const fr = !!this._facingRight;
     const step = Math.floor(this._walkFrame || 0); // 0 or 1
     const airborne = this._airborne;
-    // Body
-    this.gfx.fillStyle(hexN(CLR_PLAYER));
-    this.gfx.fillRect(px + 4, py + 16, 28, 32);
-    // Head
-    this.gfx.fillStyle(hexN(CLR_PLAYER));
-    this.gfx.fillCircle(px + this.pW / 2, py + 10, 12);
-    // Eye (direction-dependent)
-    this.gfx.fillStyle(0xffffff);
-    const eyeOffX = fr ? 6 : -6;
-    this.gfx.fillCircle(px + this.pW / 2 + eyeOffX, py + 8, 4);
-    this.gfx.fillStyle(0x111111);
-    this.gfx.fillCircle(px + this.pW / 2 + eyeOffX + (fr ? 1 : -1), py + 8, 2);
-    // Legs (walk animation)
-    this.gfx.fillStyle(hexN(CLR_PLAYER));
-    if (airborne) {
-      // Both legs slightly apart
-      this.gfx.fillRect(px + 6,  py + 48, 10, 14);
-      this.gfx.fillRect(px + 20, py + 48, 10, 14);
-    } else if (step === 1) {
-      this.gfx.fillRect(fr ? px + 4  : px + 20, py + 48, 10, 16); // forward leg
-      this.gfx.fillRect(fr ? px + 18 : px + 6,  py + 46, 10, 12); // back leg
+
+    if (this._playerSpr) {
+      // ── Sprite path: position the Phaser image over the player hitbox ────
+      const jumpKey = 'spr_player_jump';
+      const walkKey = 'spr_player_walk';
+      const useKey  = (airborne && this.textures.exists(jumpKey))              ? jumpKey
+                    : (step === 1 && this.textures.exists(walkKey))            ? walkKey
+                    : 'spr_player';
+      if (this._playerSpr.texture && this._playerSpr.texture.key !== useKey)
+        this._playerSpr.setTexture(useKey);
+      this._playerSpr.setPosition(px + this.pW / 2, py + this.pH / 2);
+      this._playerSpr.setDisplaySize(this.pW * 2.2, this.pH * 2.0);
+      this._playerSpr.setFlipX(!fr);
     } else {
-      this.gfx.fillRect(px + 6,  py + 48, 10, 14);
-      this.gfx.fillRect(px + 20, py + 48, 10, 14);
+      // ── Shape fallback: direction-aware multi-frame character ─────────────
+      // Body
+      this.gfx.fillStyle(hexN(CLR_PLAYER));
+      this.gfx.fillRect(px + 4, py + 16, 28, 32);
+      // Head
+      this.gfx.fillStyle(hexN(CLR_PLAYER));
+      this.gfx.fillCircle(px + this.pW / 2, py + 10, 12);
+      // Eye (direction-dependent)
+      this.gfx.fillStyle(0xffffff);
+      const eyeOffX = fr ? 6 : -6;
+      this.gfx.fillCircle(px + this.pW / 2 + eyeOffX, py + 8, 4);
+      this.gfx.fillStyle(0x111111);
+      this.gfx.fillCircle(px + this.pW / 2 + eyeOffX + (fr ? 1 : -1), py + 8, 2);
+      // Legs (walk animation)
+      this.gfx.fillStyle(hexN(CLR_PLAYER));
+      if (airborne) {
+        this.gfx.fillRect(px + 6,  py + 48, 10, 14);
+        this.gfx.fillRect(px + 20, py + 48, 10, 14);
+      } else if (step === 1) {
+        this.gfx.fillRect(fr ? px + 4  : px + 20, py + 48, 10, 16);
+        this.gfx.fillRect(fr ? px + 18 : px + 6,  py + 46, 10, 12);
+      } else {
+        this.gfx.fillRect(px + 6,  py + 48, 10, 14);
+        this.gfx.fillRect(px + 20, py + 48, 10, 14);
+      }
     }
   }
 }

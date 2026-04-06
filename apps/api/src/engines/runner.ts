@@ -10,8 +10,13 @@ RULES:
 - Output ONLY raw JavaScript — no markdown fences, no explanation.
 - Keep every line of the scaffold. Add code where marked TODO.
 - Canvas 480x800, Phaser.AUTO renderer.
-- Use ONLY coloured shapes/rects/circles — no image files.
-- The game must be fully playable: main menu → running → game over → restart.`;
+- Use coloured shapes for all entities. The preload() method already handles custom sprites — do NOT remove it.
+- The game must be fully playable: main menu → running → game over → restart.
+
+CUSTOM SPRITES — window.FORGE_SPRITES is pre-populated with uploaded art URLs:
+  { player: { idle, walk }, background: { layer1 } }
+The scaffold's preload() already loads these. drawPlayer() and drawBackground() check for sprites first
+and fall back to shapes when none are uploaded — keep this logic intact.`;
 
 export const RUNNER_SCAFFOLD = `
 // ── CONFIG ──────────────────────────────────────────────────────────────────
@@ -49,6 +54,17 @@ class MenuScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
+  preload() {
+    // Load custom sprites uploaded in the Forge Studio (URLs injected by build pipeline).
+    const S = window.FORGE_SPRITES || {};
+    if (S.player) {
+      if (S.player.idle) this.load.image('spr_player',      S.player.idle);
+      if (S.player.walk) this.load.image('spr_player_walk', S.player.walk);
+    }
+    if (S.background && S.background.layer1) this.load.image('spr_bg', S.background.layer1);
+    else if (window.FORGE_BG_URL)             this.load.image('spr_bg', window.FORGE_BG_URL);
+  }
+
   create() {
     this.speed     = START_SPEED;
     this.elapsed   = 0;
@@ -76,6 +92,15 @@ class GameScene extends Phaser.Scene {
 
     // Graphics object
     this.gfx = this.add.graphics();
+
+    // ── Sprite objects (used when custom art is uploaded) ───────────────────
+    if (this.textures.exists('spr_bg'))
+      this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
+    this._playerSpr = this.textures.exists('spr_player')
+      ? this.add.image(this.playerX + this.playerW / 2, this.playerY + this.playerH / 2, 'spr_player')
+          .setDisplaySize(this.playerW * 2.0, this.playerH * 2.0).setDepth(5)
+      : null;
+    // ────────────────────────────────────────────────────────────────────────
 
     // HUD
     this.scoreTxt = this.add.text(W/2, 30, '0', { fontSize:'34px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5, 0);
@@ -175,9 +200,12 @@ class GameScene extends Phaser.Scene {
   }
 
   drawBackground() {
-    this.gfx.fillStyle(parseInt(CLR_BG.replace('#',''), 16));
-    this.gfx.fillRect(0, 0, W, H);
-    // TODO: draw theme-appropriate background elements (stars, clouds, hills, etc.)
+    // Skip gfx fill if a background sprite is placed as a Phaser image (depth -10).
+    if (!this.textures.exists('spr_bg')) {
+      this.gfx.fillStyle(parseInt(CLR_BG.replace('#',''), 16));
+      this.gfx.fillRect(0, 0, W, H);
+      // TODO: draw theme-appropriate background elements (stars, clouds, hills, etc.)
+    }
   }
 
   drawGround() {
@@ -187,9 +215,20 @@ class GameScene extends Phaser.Scene {
   }
 
   drawPlayer() {
-    // TODO: draw the player character as coloured shapes matching the theme
-    this.gfx.fillStyle(parseInt(CLR_PLAYER.replace('#',''), 16));
-    this.gfx.fillRect(this.playerX, this.playerY, this.playerW, this.playerH);
+    if (this._playerSpr) {
+      // ── Sprite path ────────────────────────────────────────────────────────
+      // Swap to walk texture when running (and it's available)
+      const walkKey = 'spr_player_walk';
+      const useKey  = (this.onGround && this.textures.exists(walkKey)) ? walkKey : 'spr_player';
+      if (this._playerSpr.texture && this._playerSpr.texture.key !== useKey)
+        this._playerSpr.setTexture(useKey);
+      this._playerSpr.setPosition(this.playerX + this.playerW / 2, this.playerY + this.playerH / 2);
+    } else {
+      // ── Shape fallback ────────────────────────────────────────────────────
+      // TODO: draw the player character as coloured shapes matching the theme
+      this.gfx.fillStyle(parseInt(CLR_PLAYER.replace('#',''), 16));
+      this.gfx.fillRect(this.playerX, this.playerY, this.playerW, this.playerH);
+    }
   }
 
   drawObstacles() {
