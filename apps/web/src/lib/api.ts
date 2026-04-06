@@ -84,6 +84,25 @@ export const api = {
   },
   getSprites: (projectId: string) => client.get(`/projects/${projectId}`).then(r => (r.data?.customAssets?.sprites ?? {})),
 
+  // Audio uploads (music + SFX)
+  uploadMusic: (projectId: string, file: File) => {
+    const form = new FormData(); form.append("music", file);
+    return client.post(`/projects/${projectId}/pipeline/upload-music`, form, { headers: { "Content-Type": "multipart/form-data" } });
+  },
+  uploadSfx: (projectId: string, type: string, file: File) => {
+    const form = new FormData(); form.append("sfx", file);
+    return client.post(`/projects/${projectId}/pipeline/upload-sfx?type=${type}`, form, { headers: { "Content-Type": "multipart/form-data" } });
+  },
+  musicUrl: (projectId: string) => {
+    const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
+    return `${base}/projects/${projectId}/pipeline/music`;
+  },
+  sfxUrl: (projectId: string, type: string) => {
+    const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
+    return `${base}/projects/${projectId}/pipeline/sfx/${type}`;
+  },
+  getAudio: (projectId: string) => client.get(`/projects/${projectId}`).then(r => (r.data?.customAssets?.audio ?? {})),
+
   // Splash image
   uploadSplashImage: (projectId: string, file: File) => {
     const form = new FormData();

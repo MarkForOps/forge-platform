@@ -244,7 +244,7 @@ class GameScene extends Phaser.Scene {
 
     // Move
     this.pVX = left ? -this.WALK_V : right ? this.WALK_V : 0;
-    if (jump && this.onGround) { this.pVY = this.JUMP_V; this.onGround = false; }
+    if (jump && this.onGround) { this.pVY = this.JUMP_V; this.onGround = false; window.ForgeAudio && window.ForgeAudio.sfx('jump'); }
     this.pVY += this.GRAV * dt;
     this.pX  += this.pVX * dt;
     this.pY  += this.pVY * dt;
@@ -270,7 +270,7 @@ class GameScene extends Phaser.Scene {
     // Coins
     for (const c of this.coins)
       if (!c.collected && Math.abs(this.pX + this.pW/2 - c.x) < c.r + 18 && Math.abs(this.pY + this.pH/2 - c.y) < c.r + 26) {
-        c.collected = true; this.score += 10;
+        c.collected = true; this.score += 10; window.ForgeAudio && window.ForgeAudio.sfx('coin');
       }
 
     // Enemies patrol
@@ -305,8 +305,14 @@ class GameScene extends Phaser.Scene {
   }
 
   loseLife() {
+    window.ForgeAudio && window.ForgeAudio.sfx('hurt');
     this.lives--;
-    if (this.lives <= 0) { this.scene.start('GameOver', { score: this.score }); return; }
+    if (this.lives <= 0) {
+      window.ForgeAudio && window.ForgeAudio.stopMusic();
+      window.ForgeAudio && window.ForgeAudio.sfx('gameover');
+      this.scene.start('GameOver', { score: this.score });
+      return;
+    }
     // Respawn at level start position
     this.pX = 60; this.pY = H - 120; this.pVX = 0; this.pVY = 0;
   }

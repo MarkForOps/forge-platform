@@ -23,6 +23,25 @@ const upload = multer({
     file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Images only")),
 });
 
+/** Multer instance for audio files (music + SFX — up to 20 MB). */
+const audioUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      const dir = path.join(getBuildsDir(), "audio");
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) =>
+      cb(null, `${Date.now()}-${file.originalname.replace(/[^a-z0-9.]/gi, "_")}`),
+  }),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ok = file.mimetype.startsWith("audio/") ||
+               /\.(mp3|ogg|wav|m4a|aac|flac)$/i.test(file.originalname);
+    ok ? cb(null, true) : cb(new Error("Audio files only (mp3, ogg, wav, m4a)"));
+  },
+});
+
 const router = Router();
 /** Express params are typed as `string | string[]`; route params are always strings. */
 const param = (req: Request, key: string): string => req.params[key] as string;
@@ -436,6 +455,83 @@ router.get("/:id/pipeline/user-art", requireAuth, async (req, res, next) => {
     if (!artPath || !fs.existsSync(artPath))
       return res.status(404).json({ error: "No art uploaded" });
     res.sendFile(path.resolve(artPath));
+  } catch (err) { next(err); }
+});
+
+// ── Audio routes ──────────────────────────────────────────────────────────────
+
+/** POST /projects/:id/pipeline/upload-music — upload background music track */
+router.post("/:id/pipeline/upload-music", requireAuth, audioUpload.single("music"), async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+    const project = await (prisma.project.findFirst as any)({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+    const url      = `${API_BASE}/projects/${id}/pipeline/music`;
+    const existing = (project.customAssets as any) ?? {};
+    const audio    = (existing.audio as any) ?? {};
+    await (prisma.project.update as any)({
+      where: { id },
+      data: { customAssets: { ...existing, audio: { ...audio, music: { path: req.file.path, url } } } },
+    });
+    return res.json({ url });
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/music — serve uploaded music file */
+router.get("/:id/pipeline/music", async (req, res, next) => {
+  try {
+    const project = await (prisma.project.findUnique as any)({
+      where: { id: param(req, "id") }, select: { customAssets: true },
+    });
+    const p = (project?.customAssets as any)?.audio?.music?.path;
+    if (!p || !fs.existsSync(p)) return res.status(404).end();
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.resolve(p));
+  } catch (err) { next(err); }
+});
+
+const VALID_SFX = new Set(["jump", "coin", "hurt", "gameover"]);
+
+/** POST /projects/:id/pipeline/upload-sfx?type=jump|coin|hurt|gameover — upload SFX clip */
+router.post("/:id/pipeline/upload-sfx", requireAuth, audioUpload.single("sfx"), async (req, res, next) => {
+  try {
+    const id   = param(req, "id");
+    const type = (req.query.type as string) || "";
+    if (!VALID_SFX.has(type)) return res.status(400).json({ error: "type must be jump|coin|hurt|gameover" });
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+
+    const project = await (prisma.project.findFirst as any)({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+
+    const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+    const url      = `${API_BASE}/projects/${id}/pipeline/sfx/${type}`;
+    const existing = (project.customAssets as any) ?? {};
+    const audio    = (existing.audio as any) ?? {};
+    const sfx      = (audio.sfx as any) ?? {};
+    await (prisma.project.update as any)({
+      where: { id },
+      data: { customAssets: { ...existing, audio: { ...audio, sfx: { ...sfx, [type]: { path: req.file.path, url } } } } },
+    });
+    return res.json({ type, url });
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/sfx/:type — serve uploaded SFX file */
+router.get("/:id/pipeline/sfx/:type", async (req, res, next) => {
+  try {
+    const type = (req.params as any).type as string;
+    const project = await (prisma.project.findUnique as any)({
+      where: { id: param(req, "id") }, select: { customAssets: true },
+    });
+    const p = (project?.customAssets as any)?.audio?.sfx?.[type]?.path;
+    if (!p || !fs.existsSync(p)) return res.status(404).end();
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.resolve(p));
   } catch (err) { next(err); }
 });
 

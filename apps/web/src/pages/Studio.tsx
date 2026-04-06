@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2 } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -234,6 +234,118 @@ function AssetsManager({ projectId }: { projectId: string }) {
         <p className="mt-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
           ⚠ You uploaded new art — use <strong>Rebuild</strong> (in the Pipeline panel) to apply it to your game.
         </p>
+      )}
+      <AudioManager projectId={projectId} />
+    </div>
+  );
+}
+
+// ── Audio Manager ─────────────────────────────────────────────────────────────
+const SFX_DEFS: { id: string; label: string; icon: string }[] = [
+  { id: "jump",     label: "Jump",           icon: "↑" },
+  { id: "coin",     label: "Coin / Pick-up", icon: "⭐" },
+  { id: "hurt",     label: "Hurt / Hit",     icon: "💢" },
+  { id: "gameover", label: "Game Over",      icon: "💀" },
+];
+
+function AudioSlot({ projectId, type, label, icon, isMusic, audioData, onUploaded }: {
+  projectId: string; type: string; label: string; icon: string; isMusic: boolean;
+  audioData: Record<string, any>; onUploaded: () => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [playing,   setPlaying]   = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const existingUrl = isMusic ? audioData.music?.url : audioData.sfx?.[type]?.url;
+
+  const handleFile = async (file: File) => {
+    setUploading(true);
+    try {
+      if (isMusic) await api.uploadMusic(projectId, file);
+      else         await api.uploadSfx(projectId, type, file);
+      onUploaded();
+    } catch { alert("Upload failed — check file format (MP3/OGG/WAV, max 20 MB)"); }
+    setUploading(false);
+  };
+
+  const togglePlay = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (!existingUrl) return;
+    if (!audioRef.current) {
+      audioRef.current = new Audio(existingUrl);
+      audioRef.current.onended = () => setPlaying(false);
+    }
+    if (playing) { audioRef.current.pause(); audioRef.current.currentTime = 0; setPlaying(false); }
+    else         { audioRef.current.play().catch(() => {}); setPlaying(true); }
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="text-[10px] text-gray-500 text-center truncate">{label}</div>
+      <label className="relative cursor-pointer group"
+        onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); }}
+        onDragOver={e => e.preventDefault()}>
+        <div className={`w-full h-16 rounded-lg border flex flex-col items-center justify-center gap-1 transition-colors
+          ${existingUrl ? "border-violet-500/40 bg-violet-500/5" : "border-gray-700 bg-gray-950 hover:border-violet-500/40"}`}>
+          {uploading ? <Loader2 className="w-4 h-4 text-violet-400 animate-spin" />
+            : existingUrl
+              ? <><span className="text-green-400 text-xs">✓ Uploaded</span><span className="text-[10px] text-gray-600">click to replace</span></>
+              : <><span className="text-lg">{icon}</span><span className="text-[10px] text-gray-600">drop audio</span></>}
+        </div>
+        <input type="file" className="sr-only" accept="audio/*,.mp3,.ogg,.wav,.m4a"
+          onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+      </label>
+      {existingUrl && (
+        <button onClick={togglePlay} className="text-[10px] text-violet-400 hover:text-violet-300 flex items-center justify-center gap-1">
+          {playing ? "⏸ stop" : "▶ preview"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AudioManager({ projectId }: { projectId: string }) {
+  const [audioData, setAudioData]     = useState<Record<string, any>>({});
+  const [rebuildNeeded, setRebuildNeeded] = useState(false);
+
+  const refresh = () => api.getAudio(projectId).then(d => setAudioData(d)).catch(() => {});
+  useEffect(() => { refresh(); }, [projectId]);
+
+  const onUploaded = () => { setRebuildNeeded(true); refresh(); };
+
+  return (
+    <div className="flex flex-col gap-3 mt-4 pt-4 border-t border-gray-800">
+      <div className="flex items-center gap-2">
+        <Music className="w-4 h-4 text-violet-400" />
+        <h2 className="text-sm font-semibold text-gray-300">Audio</h2>
+        <span className="text-xs text-gray-600 font-normal">(MP3 / OGG / WAV, max 20 MB)</span>
+      </div>
+      <p className="text-xs text-gray-500">
+        Upload background music (loops while playing) and sound effects for key events. Works great with Suno-generated tracks — download the MP3 and drop it here.
+      </p>
+
+      <div>
+        <div className="text-[11px] text-gray-400 font-medium mb-2 flex items-center gap-1.5">
+          <Music className="w-3 h-3" /> Background Music
+        </div>
+        <AudioSlot projectId={projectId} type="music" label="Loop track" icon="🎵"
+          isMusic={true} audioData={audioData} onUploaded={onUploaded} />
+      </div>
+
+      <div>
+        <div className="text-[11px] text-gray-400 font-medium mb-2 flex items-center gap-1.5">
+          <Volume2 className="w-3 h-3" /> Sound Effects
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          {SFX_DEFS.map(s => (
+            <AudioSlot key={s.id} projectId={projectId} type={s.id} label={s.label} icon={s.icon}
+              isMusic={false} audioData={audioData} onUploaded={onUploaded} />
+          ))}
+        </div>
+      </div>
+
+      {rebuildNeeded && (
+        <p className="text-[11px] text-amber-400/80">⚠ Rebuild needed for audio to play in game.</p>
       )}
     </div>
   );

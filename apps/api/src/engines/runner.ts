@@ -92,6 +92,8 @@ class GameScene extends Phaser.Scene {
 
     // Graphics object
     this.gfx = this.add.graphics();
+    // Start background music
+    window.ForgeAudio && window.ForgeAudio.startMusic();
 
     // ── Sprite objects (used when custom art is uploaded) ───────────────────
     if (this.textures.exists('spr_bg'))
@@ -183,6 +185,7 @@ class GameScene extends Phaser.Scene {
             this.playerX + this.playerW/2, this.playerY + this.playerH/2, c.x, c.y) < c.r + 22) {
         c.collected = true;
         this.score += 15;
+        window.ForgeAudio && window.ForgeAudio.sfx('coin');
       }
     }
 
@@ -249,6 +252,9 @@ class GameScene extends Phaser.Scene {
 
   gameOver() {
     this.alive = false;
+    window.ForgeAudio && window.ForgeAudio.stopMusic();
+    window.ForgeAudio && window.ForgeAudio.sfx('hurt');
+    setTimeout(function() { window.ForgeAudio && window.ForgeAudio.sfx('gameover'); }, 400);
     if (this.score > this.hiScore) {
       this.hiScore = this.score;
       localStorage.setItem('runnerHi', this.hiScore);

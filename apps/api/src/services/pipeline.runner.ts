@@ -362,9 +362,9 @@ async function stage5_Build(
   const publicUrl  = `${API_BASE}/games/${projectId}`;
   const ogImageUrl = hasBg ? `${API_BASE}/projects/${projectId}/pipeline/background` : "";
 
-  // ── Query custom sprite URLs from DB ────────────────────────────────────────
-  // Structure: { player: { idle: url, walk: url, jump: url }, enemy: { idle: url }, ... }
+  // ── Query customAssets from DB (sprites + audio) ────────────────────────────
   let forgeSprites: Record<string, Record<string, string>> = {};
+  let forgeAudioJson = "{}";
   try {
     const proj = await prisma.project.findUnique({
       where: { id: projectId },
@@ -378,17 +378,30 @@ async function stage5_Build(
         if (info?.url) (forgeSprites[entity] as Record<string, string>)[pose] = info.url;
       }
     }
-    // Legacy fallback: player.idle from userArtUrl if no sprite-manager upload exists
     if (!forgeSprites.player?.idle && proj?.userArtUrl) {
       forgeSprites.player = { ...(forgeSprites.player ?? {}), idle: proj.userArtUrl };
     }
+
+    // Build FORGE_AUDIO: { music: url|null, sfx: { jump, coin, hurt, gameover } }
+    const audioData = (ca.audio as any) ?? {};
+    const sfxMap: Record<string, string> = {};
+    const sfxData = (audioData.sfx as any) ?? {};
+    for (const type of ["jump", "coin", "hurt", "gameover"]) {
+      if (sfxData[type]?.url) sfxMap[type] = sfxData[type].url;
+    }
+    const forgeAudio = {
+      music: audioData.music?.url ?? null,
+      sfx: sfxMap,
+    };
+    forgeAudioJson = JSON.stringify(forgeAudio);
   } catch (e) {
-    console.warn("[Forge] Could not load custom sprites for project:", projectId, e);
+    console.warn("[Forge] Could not load custom assets for project:", projectId, e);
   }
 
   const forgeGlobals = `
 window.FORGE_BG_URL = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
 window.FORGE_SPRITES = ${JSON.stringify(forgeSprites)};
+window.FORGE_AUDIO  = ${forgeAudioJson};
 window.FORGE_LEVELS_URL = '${API_BASE}/games/${projectId}/levels';
 window.FORGE_LEVEL_DATA = null;
 // DeviceAdapter — ensure Phaser scale mode is set correctly
@@ -499,6 +512,41 @@ window.ForgeAnalytics.event('session_start',{ts:Date.now()});
     },
     /** Register the game's restart function so "Play Again" works */
     onRestart: function(fn) { window._forgeRestartFn = fn; },
+  };
+})();
+// ─────────────────────────────────────────────────────────────
+
+// ── FORGE AUDIO (background music + SFX) ─────────────────────
+window.ForgeAudio = (function() {
+  var A = window.FORGE_AUDIO || {};
+  var _music = null;
+  var _started = false;
+  var _sfx = {};
+  function mkAudio(url) { var a = new Audio(url); a.crossOrigin = 'anonymous'; return a; }
+  if (A.music) {
+    _music = mkAudio(A.music);
+    _music.loop = true;
+    _music.volume = 0.35;
+    var onInteract = function() {
+      if (!_started) { _started = true; _music.play().catch(function(){}); }
+    };
+    document.addEventListener('click',      onInteract, { passive: true });
+    document.addEventListener('touchstart', onInteract, { passive: true });
+    document.addEventListener('keydown',    onInteract, { passive: true });
+  }
+  return {
+    startMusic:  function() { if (_music && !_started) { _started = true; _music.play().catch(function(){}); } },
+    stopMusic:   function() { if (_music) { _music.pause(); _music.currentTime = 0; _started = false; } },
+    pauseMusic:  function() { if (_music) _music.pause(); },
+    resumeMusic: function() { if (_music && _started) _music.play().catch(function(){}); },
+    sfx: function(name) {
+      var url = A.sfx && A.sfx[name];
+      if (!url) return;
+      try {
+        if (!_sfx[name]) _sfx[name] = mkAudio(url);
+        var s = _sfx[name].cloneNode(); s.volume = 0.65; s.play().catch(function(){});
+      } catch(_e) {}
+    },
   };
 })();
 // ─────────────────────────────────────────────────────────────
