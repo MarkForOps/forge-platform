@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Gamepad2, LayoutDashboard, Settings, LogOut, Zap } from "lucide-react";
+import { Gamepad2, LayoutDashboard, Settings, LogOut, Zap, BarChart2 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import clsx from "clsx";
 
@@ -37,9 +37,10 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 flex flex-col gap-1">
-          <NavLink to="/dashboard" icon={<LayoutDashboard className="w-4 h-4" />}>Dashboard</NavLink>
-          <NavLink to="/studio" icon={<Zap className="w-4 h-4" />}>New Game</NavLink>
-          <NavLink to="/settings" icon={<Settings className="w-4 h-4" />}>Settings</NavLink>
+          <NavLink to="/dashboard"  icon={<LayoutDashboard className="w-4 h-4" />}>Dashboard</NavLink>
+          <NavLink to="/studio"     icon={<Zap className="w-4 h-4" />}>New Game</NavLink>
+          <NavLink to="/analytics"  icon={<BarChart2 className="w-4 h-4" />}>Analytics</NavLink>
+          <NavLink to="/settings"   icon={<Settings className="w-4 h-4" />}>Settings</NavLink>
         </nav>
 
         {/* User info */}

@@ -98,9 +98,7 @@ async function generateThumbnail(
     const response = await openai.images.generate({
       model:   "dall-e-3",
       prompt:  `Game cover art thumbnail for a mobile game titled "${title}". Theme: ${theme}. Style: bold graphic design, vibrant colours, no text, square format, eye-catching app icon style.`,
-      n: 1,
-      size:    "1024x1024",
-      quality: "standard",
+      n: 1, size: "1024x1024", quality: "standard",
     });
 
     const imgUrl = response.data[0]?.url;
@@ -111,8 +109,42 @@ async function generateThumbnail(
     await downloadFile(imgUrl, path.join(outDir, `${projectId}-thumb.png`));
     console.log(`[pipeline] Thumbnail saved for ${projectId}`);
   } catch (err: any) {
-    // Non-fatal — dashboard just shows placeholder icon
-    console.warn(`[pipeline] Thumbnail generation skipped: ${err.message}`);
+    console.warn(`[pipeline] Thumbnail skipped: ${err.message}`);
+  }
+}
+
+/** Generate a DALL-E 3 background scene image and save it to disk. */
+async function generateBackground(
+  openai: OpenAI, projectId: string, gdd: string,
+): Promise<void> {
+  try {
+    let theme = "vibrant fantasy landscape", genre = "arcade", artStyle = "colorful";
+    try {
+      const g = JSON.parse(gdd);
+      theme    = g.theme    ?? theme;
+      genre    = g.genre    ?? genre;
+      artStyle = g.artStyle ?? artStyle;
+    } catch {}
+
+    const orientHint = ["runner","platformer"].includes(genre)
+      ? "wide horizontal scrolling landscape panorama"
+      : "portrait mobile game background scene";
+
+    const response = await openai.images.generate({
+      model:   "dall-e-3",
+      prompt:  `${orientHint} for a "${genre}" mobile game. Theme: ${theme}. Art style: ${artStyle}. No UI, no text, no characters — environment only. Vivid, colourful, stylised game art.`,
+      n: 1, size: "1024x1024", quality: "standard",
+    });
+
+    const imgUrl = response.data[0]?.url;
+    if (!imgUrl) return;
+
+    const outDir = path.resolve(process.cwd(), "..", "..", "game-builds");
+    fs.mkdirSync(outDir, { recursive: true });
+    await downloadFile(imgUrl, path.join(outDir, `${projectId}-bg.png`));
+    console.log(`[pipeline] Background image saved for ${projectId}`);
+  } catch (err: any) {
+    console.warn(`[pipeline] Background generation skipped: ${err.message}`);
   }
 }
 
@@ -171,7 +203,6 @@ Return JSON:
 async function stage3_GameEngine(
   openai: OpenAI, projectId: string, userId: string, gdd: string, assets: string,
 ): Promise<string> {
-  // Pick the right engine template based on the GDD genre
   let genre = "arcade";
   try { genre = JSON.parse(gdd).genre ?? "arcade"; } catch {}
   const tpl = getEngineTemplate(genre);
@@ -185,6 +216,13 @@ ${gdd.slice(0, 900)}
 
 ASSET COLOUR PALETTE:
 ${assets.slice(0, 400)}
+
+BACKGROUND TEXTURE:
+A pre-generated background image is available. In your preload() scene, load it with:
+  this.load.image('bg', window.FORGE_BG_URL);
+Then in create(), place it as the lowest layer:
+  this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
+If FORGE_BG_URL is undefined, fall back to drawing a coloured rect as before.
 
 SCAFFOLD TO COMPLETE (fill every TODO, do NOT remove any existing code):
 ${tpl.scaffold}`,
@@ -215,27 +253,36 @@ async function stage5_Build(
   try { title = JSON.parse(gdd).title ?? title; } catch {}
 
   const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+  const hasBg    = fs.existsSync(path.join(
+    path.resolve(process.cwd(), "..", "..", "game-builds"), `${projectId}-bg.png`
+  ));
 
-  const leaderboardSnippet = `
-// ── FORGE LEADERBOARD INTEGRATION ──────────────────────────
-(function() {
+  const forgeGlobals = `
+// ── FORGE PLATFORM GLOBALS ───────────────────────────────────
+window.FORGE_BG_URL   = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
+window.ForgeScore = (function() {
   var API = '${API_BASE}/scores/${projectId}';
-
-  // Call this from your game-over scene: window.ForgeScore.submit(playerName, score)
-  window.ForgeScore = {
+  return {
     submit: function(name, score) {
-      fetch(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerName: name, score: score }),
-      }).catch(function(){});
+      fetch(API, { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ playerName: name, score: score }) }).catch(function(){});
     },
-    load: function(callback) {
-      fetch(API).then(function(r){ return r.json(); }).then(callback).catch(function(){});
+    load: function(cb) {
+      fetch(API).then(function(r){ return r.json(); }).then(cb).catch(function(){});
     },
   };
 })();
-// ────────────────────────────────────────────────────────────
+window.ForgeAnalytics = (function() {
+  var API = '${API_BASE}/analytics/events';
+  return {
+    event: function(name, data) {
+      fetch(API, { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ projectId:'${projectId}', event:name, data:data||{} }) }).catch(function(){});
+    },
+  };
+})();
+window.ForgeAnalytics.event('session_start', { ts: Date.now() });
+// ─────────────────────────────────────────────────────────────
 `;
 
   const html = `<!DOCTYPE html>
@@ -252,7 +299,7 @@ async function stage5_Build(
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
-  <script>${leaderboardSnippet}
+  <script>${forgeGlobals}
 ${gameCode}
   </script>
 </body>
@@ -325,11 +372,12 @@ export async function runPipelineDirect(
     const gdd = await stage1_GameDesign(openai, projectId, userId, description);
     console.log(`[pipeline] Stage 1 complete for ${projectId}`);
 
-    // Stage 2 — Asset manifest + thumbnail (run in parallel)
+    // Stage 2 — Asset manifest + thumbnail + background (all parallel)
     await prisma.project.update({ where: { id: projectId }, data: { currentStage: 2 } });
     const [assets] = await Promise.all([
       stage2_Assets(openai, projectId, userId, gdd),
       generateThumbnail(openai, projectId, gdd),
+      generateBackground(openai, projectId, gdd),
     ]);
     console.log(`[pipeline] Stage 2 complete for ${projectId}`);
 

@@ -1,12 +1,21 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2 } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { usePipeline, STAGE_NAMES } from "../hooks/usePipeline";
 import { api } from "../lib/api";
 import type { LogEntry } from "../hooks/usePipeline";
+
+const GENRES = [
+  { id: "runner",    label: "Runner",    icon: Zap,              desc: "Endless side-scroller, jump obstacles" },
+  { id: "platformer",label: "Platformer",icon: Gamepad2,         desc: "Physics movement, enemies, collectibles" },
+  { id: "match-3",   label: "Match-3",   icon: Grid3x3,          desc: "Swap tiles, cascade combos" },
+  { id: "idle",      label: "Idle",      icon: TrendingUp,       desc: "Tap to earn, buy producers, prestige" },
+  { id: "arcade",    label: "Arcade",    icon: MousePointerClick, desc: "Dodge, shoot or collect — your call" },
+] as const;
+type GenreId = typeof GENRES[number]["id"] | "";
 
 function StageIcon({ stageIdx, current }: { stageIdx: number; current: number }) {
   if (stageIdx + 1 < current)  return <CheckCircle2 className="w-5 h-5 text-green-400 flex-shrink-0" />;
@@ -33,6 +42,7 @@ function LogLine({ entry }: { entry: LogEntry }) {
 export function Studio() {
   const { startPipeline, project, currentStage, logs, phase, error } = usePipeline();
   const [description, setDescription] = useState("");
+  const [genre, setGenre]             = useState<GenreId>("");
   const logsEndRef = useRef<HTMLDivElement>(null);
 
   const progress = Math.round((currentStage / 7) * 100);
@@ -42,7 +52,11 @@ export function Studio() {
   }, [logs]);
 
   const handleSubmit = () => {
-    if (description.trim().length >= 20) startPipeline(description.trim());
+    const trimmed = description.trim();
+    if (trimmed.length < 10) return;
+    // Prefix selected genre so Stage 1 always picks the right engine
+    const full = genre ? `[Genre: ${genre}] ${trimmed}` : trimmed;
+    startPipeline(full);
   };
 
   // ── STEP 1: Describe (or early error before project created) ─────────────
@@ -67,18 +81,51 @@ export function Studio() {
           )}
 
           <Card>
+            {/* Genre picker */}
+            <label className="text-sm font-medium text-gray-300 mb-3 block">Choose a genre</label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-6">
+              {GENRES.map(g => {
+                const Icon = g.icon;
+                const selected = genre === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    onClick={() => setGenre(selected ? "" : g.id)}
+                    className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all ${
+                      selected
+                        ? "border-violet-500 bg-violet-500/10 text-violet-300"
+                        : "border-gray-700 bg-gray-900 text-gray-400 hover:border-gray-600 hover:text-gray-200"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-medium text-sm">
+                      <Icon className="w-4 h-4" /> {g.label}
+                    </div>
+                    <span className="text-xs text-gray-500 leading-tight">{g.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Description */}
             <label className="text-sm font-medium text-gray-300 mb-2 block">Describe your game</label>
             <textarea
               className="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-3 text-gray-100 placeholder-gray-600 text-sm resize-none focus:outline-none focus:border-violet-500 transition-colors"
-              rows={6}
-              placeholder="e.g. A fast-paced endless runner where you play as a fox sprinting through a magical forest, collecting glowing runes while dodging roots and logs. Pixel art style. Mobile-friendly with one-tap jump controls."
+              rows={5}
+              placeholder={
+                genre === "runner"    ? "e.g. A fox dashes through a neon forest, jumping logs and collecting runes…" :
+                genre === "platformer"? "e.g. A gnome jumps across mushroom platforms, stomping slimes…" :
+                genre === "match-3"   ? "e.g. A jewel puzzle set underwater with cascading wave combos…" :
+                genre === "idle"      ? "e.g. Start a space colony — tap to mine, buy droids, prestige across galaxies…" :
+                genre === "arcade"    ? "e.g. Pilot a ship dodging asteroid fields while collecting fuel pods…" :
+                "e.g. A fast-paced runner where you play as a fox sprinting through a magical forest…"
+              }
               value={description}
               onChange={e => setDescription(e.target.value.slice(0, 1000))}
               onKeyDown={e => e.key === "Enter" && e.metaKey && handleSubmit()}
             />
             <div className="flex items-center justify-between mt-4">
               <span className="text-xs text-gray-600">{description.length}/1000 · ⌘↵ to submit</span>
-              <Button onClick={handleSubmit} disabled={description.trim().length < 20} size="lg">
+              <Button onClick={handleSubmit} disabled={description.trim().length < 10} size="lg">
                 <Wand2 className="w-4 h-4 mr-2" /> Build Game <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
             </div>

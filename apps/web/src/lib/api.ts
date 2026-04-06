@@ -38,6 +38,9 @@ export const api = {
     client.get<PipelineStatus>(`/projects/${projectId}/pipeline/status`),
   getPlayUrl: (projectId: string) =>
     client.get<{ ready: boolean; url: string | null }>(`/projects/${projectId}/pipeline/play-url`),
+
+  // Analytics
+  getAnalyticsSummary: () => client.get("/analytics/summary"),
   /** Direct URL to open the game in a new tab (uses cookie auth via same origin). */
   playUrl: (projectId: string) =>
     `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/projects/${projectId}/pipeline/play`,

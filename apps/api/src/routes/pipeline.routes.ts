@@ -98,6 +98,18 @@ router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
   req.on("close", () => clearInterval(interval));
 });
 
+/** GET /projects/:id/pipeline/background — serve the DALL-E 3 background scene image */
+router.get("/:id/pipeline/background", async (req, res, next) => {
+  try {
+    const outDir  = path.resolve(process.cwd(), "..", "..", "game-builds");
+    const imgPath = path.join(outDir, `${req.params.id}-bg.png`);
+    if (!fs.existsSync(imgPath)) return res.status(404).end();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.sendFile(imgPath);
+  } catch (err) { next(err); }
+});
+
 /** GET /projects/:id/pipeline/thumbnail — serve the DALL-E 3 preview image */
 router.get("/:id/pipeline/thumbnail", requireAuth, async (req, res, next) => {
   try {
