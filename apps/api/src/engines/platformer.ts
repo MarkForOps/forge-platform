@@ -62,9 +62,12 @@ class MenuScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
   constructor() { super('Game'); }
 
-  create() {
-    this.lives  = 3;
-    this.score  = 0;
+  create(data) {
+    // Carry over level index, score, lives from previous level (or start fresh)
+    const d = data || {};
+    this._levelIndex = d.levelIndex || 0;
+    this.lives  = d.lives  ?? 3;
+    this.score  = d.score  ?? 0;
     this.coins  = [];
     this.enemies = [];
     this.platforms = [];
@@ -85,11 +88,24 @@ class GameScene extends Phaser.Scene {
     this.buildLevel();
 
     this.gfx = this.add.graphics();
-    this.scoreTxt = this.add.text(10, 10, 'Score: 0', { fontSize:'22px', color:'#fff' }).setScrollFactor(0);
-    this.livesTxt = this.add.text(W - 10, 10, 'Lives: 3', { fontSize:'22px', color:'#f00' }).setOrigin(1,0).setScrollFactor(0);
+    const totalLevels = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
+    const levelLabel  = totalLevels > 1 ? (' Lv ' + (this._levelIndex + 1) + '/' + totalLevels) : '';
+    this.scoreTxt = this.add.text(10, 10, 'Score: ' + this.score + levelLabel, { fontSize:'22px', color:'#fff' }).setScrollFactor(0);
+    this.livesTxt = this.add.text(W - 10, 10, 'Lives: ' + this.lives, { fontSize:'22px', color:'#f00' }).setOrigin(1,0).setScrollFactor(0);
 
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
+  }
+
+  nextLevel() {
+    const nextIdx = this._levelIndex + 1;
+    const hasMore = window.FORGE_LEVEL_DATA && nextIdx < window.FORGE_LEVEL_DATA.length;
+    if (hasMore) {
+      // Brief interstitial showing "Level X complete!"
+      this.scene.start('LevelComplete', { levelIndex: this._levelIndex, nextIdx, score: this.score, lives: this.lives });
+    } else {
+      this.scene.start('Win', { score: this.score });
+    }
   }
 
   buildLevelFromTiles(levelData) {
@@ -232,15 +248,17 @@ class GameScene extends Phaser.Scene {
     }
     this.enemies = this.enemies.filter(e => !e.dead);
 
-    // Goal
+    // Goal — advance to next level or show Win screen
     const g = this.goal;
     if (g && this.pX + this.pW > g.x && this.pX < g.x + g.w && this.pY + this.pH > g.y && this.pY < g.y + g.h)
-      this.scene.start('Win', { score: this.score });
+      this.nextLevel();
 
     // Camera follows player
     this.camX = Phaser.Math.Clamp(this.pX - W/2 + this.pW/2, 0, this.WORLD_W - W);
 
-    this.scoreTxt.setText('Score: ' + this.score);
+    const total = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
+    const lvlSuffix = total > 1 ? ('  Lv ' + (this._levelIndex + 1) + '/' + total) : '';
+    this.scoreTxt.setText('Score: ' + this.score + lvlSuffix);
     this.livesTxt.setText('Lives: ' + this.lives);
 
     this.draw();
@@ -249,6 +267,7 @@ class GameScene extends Phaser.Scene {
   loseLife() {
     this.lives--;
     if (this.lives <= 0) { this.scene.start('GameOver', { score: this.score }); return; }
+    // Respawn at level start position
     this.pX = 60; this.pY = H - 120; this.pVX = 0; this.pVY = 0;
   }
 
@@ -285,6 +304,23 @@ class GameScene extends Phaser.Scene {
   }
 }
 
+// ── LEVEL COMPLETE INTERSTITIAL ───────────────────────────────────────────────
+class LevelCompleteScene extends Phaser.Scene {
+  constructor() { super('LevelComplete'); }
+  init(d) { this.levelIndex = d.levelIndex; this.nextIdx = d.nextIdx; this.score = d.score; this.lives = d.lives; }
+  create() {
+    this.cameras.main.setBackgroundColor('#001220');
+    this.add.text(W/2, 220, 'LEVEL COMPLETE!', { fontSize:'38px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 310, 'Score: ' + this.score, { fontSize:'26px', color:'#fff' }).setOrigin(0.5);
+    const total = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
+    this.add.text(W/2, 360, 'Level ' + (this.nextIdx + 1) + ' of ' + total, { fontSize:'20px', color:'#aaa' }).setOrigin(0.5);
+    this.add.text(W/2, 480, 'Tap to continue', { fontSize:'22px', color:CLR_GOAL }).setOrigin(0.5);
+    const self = this;
+    this.input.on('pointerdown', () => self.scene.start('Game', { levelIndex: self.nextIdx, score: self.score, lives: self.lives }));
+    this.time.delayedCall(5000, () => { if (self.scene.isActive('LevelComplete')) self.scene.start('Game', { levelIndex: self.nextIdx, score: self.score, lives: self.lives }); });
+  }
+}
+
 // ── WIN SCENE ─────────────────────────────────────────────────────────────────
 class WinScene extends Phaser.Scene {
   constructor() { super('Win'); }
@@ -317,7 +353,7 @@ new Phaser.Game({
   width:  window.FORGE_VIRTUAL_W || W,
   height: window.FORGE_VIRTUAL_H || H,
   backgroundColor: CLR_BG,
-  scene: [MenuScene, GameScene, WinScene, GameOverScene],
+  scene: [MenuScene, GameScene, LevelCompleteScene, WinScene, GameOverScene],
   scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
 });
 `.trim();
