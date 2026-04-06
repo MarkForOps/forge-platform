@@ -58,7 +58,7 @@ export const api = {
     client.put(`/projects/${projectId}/scoring`, { scoringConfig }),
 
   // Asset uploads
-  uploadAsset: (projectId: string, type: "character" | "background", file: File) => {
+  uploadAsset: (projectId: string, type: "character" | "background" | "prop", file: File) => {
     const form = new FormData();
     form.append("asset", file);
     return client.post(`/projects/${projectId}/pipeline/upload-asset?type=${type}`, form, {
@@ -73,16 +73,24 @@ export const api = {
   },
 
   // Level editor
-  getLevels:   (projectId: string) => client.get(`/projects/${projectId}/levels`),
-  getLevel:    (projectId: string, levelId: string) => client.get(`/projects/${projectId}/levels/${levelId}`),
-  createLevel: (projectId: string, data: { name?: string; width?: number; height?: number }) =>
+  getLevels:    (projectId: string) => client.get(`/projects/${projectId}/levels`),
+  getLevel:     (projectId: string, levelId: string) => client.get(`/projects/${projectId}/levels/${levelId}`),
+  createLevel:  (projectId: string, data: { name?: string; width?: number; height?: number }) =>
     client.post(`/projects/${projectId}/levels`, data),
-  saveLevel:   (projectId: string, levelId: string, data: { tiles: number[][]; entities: any[] }) =>
+  saveLevel:    (projectId: string, levelId: string, data: { tiles: number[][]; entities: any[]; name?: string }) =>
     client.put(`/projects/${projectId}/levels/${levelId}`, data),
-  deleteLevel: (projectId: string, levelId: string) =>
+  renameLevel:  (projectId: string, levelId: string, name: string) =>
+    client.put(`/projects/${projectId}/levels/${levelId}`, { name }),
+  deleteLevel:  (projectId: string, levelId: string) =>
     client.delete(`/projects/${projectId}/levels/${levelId}`),
-  aiEditLevel: (projectId: string, levelId: string, instruction: string) =>
+  reorderLevels:(projectId: string, order: string[]) =>
+    client.patch(`/projects/${projectId}/levels/reorder`, { order }),
+  aiEditLevel:  (projectId: string, levelId: string, instruction: string) =>
     client.post(`/projects/${projectId}/levels/${levelId}/ai-edit`, { instruction }),
+
+  // Splash config
+  getSplashConfig: (projectId: string) => client.get(`/projects/${projectId}/pipeline/splash-config`),
+  saveSplashConfig: (projectId: string, cfg: object) => client.put(`/projects/${projectId}/pipeline/splash-config`, cfg),
   /** Direct URL to open the game in a new tab (uses cookie auth via same origin). */
   playUrl: (projectId: string) =>
     `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/projects/${projectId}/pipeline/play`,

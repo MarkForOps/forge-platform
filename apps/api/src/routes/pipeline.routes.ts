@@ -154,6 +154,15 @@ router.post("/:id/pipeline/upload-asset", requireAuth, upload.single("asset"), a
       return res.json({ type: "background", url: bgUrl });
     }
 
+    if (type === "prop") {
+      const propUrl = `${API_BASE}/projects/${id}/pipeline/prop`;
+      await (prisma.project.update as any)({
+        where: { id },
+        data: { customAssets: { ...existing, propPath: req.file.path, propUrl } },
+      });
+      return res.json({ type: "prop", url: propUrl });
+    }
+
     // Default: character
     const charUrl = `${API_BASE}/projects/${id}/pipeline/user-art`;
     await (prisma.project.update as any)({
@@ -165,6 +174,42 @@ router.post("/:id/pipeline/upload-asset", requireAuth, upload.single("asset"), a
       },
     });
     return res.json({ type: "character", url: charUrl });
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/prop — serve uploaded prop art */
+router.get("/:id/pipeline/prop", async (req, res, next) => {
+  try {
+    const project = await (prisma.project.findUnique as any)({ where: { id: param(req, "id") }, select: { customAssets: true } });
+    const propPath = (project?.customAssets as any)?.propPath;
+    if (!propPath || !fs.existsSync(propPath)) return res.status(404).end();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.sendFile(path.resolve(propPath));
+  } catch (err) { next(err); }
+});
+
+/** GET /projects/:id/pipeline/splash-config — return splash customisation JSON */
+router.get("/:id/pipeline/splash-config", requireAuth, async (req, res, next) => {
+  try {
+    const project = await (prisma.project.findFirst as any)({
+      where: { id: param(req, "id"), userId: req.userId! },
+      select: { splashConfig: true, title: true },
+    });
+    if (!project) return res.status(404).json({ error: "Not found" });
+    res.json(project.splashConfig ?? {});
+  } catch (err) { next(err); }
+});
+
+/** PUT /projects/:id/pipeline/splash-config — save splash customisation */
+router.put("/:id/pipeline/splash-config", requireAuth, async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    const project = await (prisma.project.findFirst as any)({ where: { id, userId: req.userId! } });
+    if (!project) return res.status(404).json({ error: "Not found" });
+    await (prisma.project.update as any)({ where: { id }, data: { splashConfig: req.body } });
+    res.json({ ok: true });
   } catch (err) { next(err); }
 });
 

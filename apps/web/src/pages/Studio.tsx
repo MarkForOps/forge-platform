@@ -102,13 +102,14 @@ function GamePreview({ projectId }: { projectId: string }) {
 
 // ── Assets Manager ────────────────────────────────────────────────────────────
 function AssetSlot({ label, type, projectId, onUploaded }: {
-  label: string; type: "character" | "background"; projectId: string; onUploaded: () => void;
+  label: string; type: "character" | "background" | "prop"; projectId: string; onUploaded: () => void;
 }) {
   const [preview, setPreview]   = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dirty, setDirty]       = useState(false);
   const base = import.meta.env.VITE_API_URL || "http://localhost:3000";
-  const currentUrl = `${base}/projects/${projectId}/pipeline/${type === "background" ? "background" : "user-art"}`;
+  const urlSuffix = type === "background" ? "background" : type === "prop" ? "prop" : "user-art";
+  const currentUrl = `${base}/projects/${projectId}/pipeline/${urlSuffix}`;
 
   const handleFile = async (file: File) => {
     setPreview(URL.createObjectURL(file));
@@ -152,9 +153,10 @@ function AssetsManager({ projectId }: { projectId: string }) {
         <ImageIcon className="w-4 h-4 text-violet-400" /> Art Assets
         <span className="text-xs text-gray-600 font-normal">(drag & drop or click to replace)</span>
       </h2>
-      <div className="grid grid-cols-2 gap-4">
-        <AssetSlot label="Character / Sprite" type="character" projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
+      <div className="grid grid-cols-3 gap-3">
+        <AssetSlot label="Character / Sprite" type="character"  projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
         <AssetSlot label="Background Scene"   type="background" projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
+        <AssetSlot label="Props / Items"      type="prop"       projectId={projectId} onUploaded={() => setRebuildNeeded(true)} />
       </div>
       {rebuildNeeded && (
         <p className="mt-3 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
@@ -226,6 +228,60 @@ function PlatformPreparation({ platforms }: { platforms: string[] }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+// ── Splash Page Editor ────────────────────────────────────────────────────────
+function SplashEditor({ projectId, gameTitle }: { projectId: string; gameTitle: string }) {
+  const [cfg, setCfg]     = useState({ title: gameTitle, subtitle: "Tap anywhere to play", bgColor: "#0d1b2a", textColor: "#ffffff", accentColor: "#7c3aed" });
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved]   = useState(false);
+
+  useEffect(() => {
+    api.getSplashConfig(projectId).then(r => {
+      if (r.data && Object.keys(r.data).length) setCfg(prev => ({ ...prev, ...r.data }));
+    }).catch(() => {});
+  }, [projectId]);
+
+  const save = async () => {
+    setSaving(true);
+    await api.saveSplashConfig(projectId, cfg);
+    setSaved(true);
+    setSaving(false);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  const field = (label: string, key: keyof typeof cfg, type: "text" | "color" = "text") => (
+    <div className="flex flex-col gap-1">
+      <label className="text-xs text-gray-500">{label}</label>
+      <input type={type} value={cfg[key]} onChange={e => setCfg(c => ({ ...c, [key]: e.target.value }))}
+        className={`bg-gray-800 border border-gray-700 rounded-lg text-sm text-gray-200 outline-none focus:border-violet-500 px-3 py-1.5 ${type === "color" ? "h-9 w-full cursor-pointer" : ""}`} />
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-sm font-semibold text-gray-300 flex items-center gap-2">🎬 Splash / Menu Screen</h2>
+      <p className="text-xs text-gray-500">These values are passed to the game's menu scene on the next rebuild.</p>
+      <div className="grid grid-cols-2 gap-3">
+        {field("Game Title", "title")}
+        {field("Subtitle / Tagline", "subtitle")}
+        {field("Background Color", "bgColor", "color")}
+        {field("Text Color", "textColor", "color")}
+        {field("Accent / Button Color", "accentColor", "color")}
+      </div>
+      {/* Live preview */}
+      <div className="rounded-xl overflow-hidden border border-gray-800" style={{ background: cfg.bgColor, padding: "24px", textAlign: "center" }}>
+        <div style={{ fontSize: "22px", fontWeight: "bold", color: cfg.textColor, fontFamily: "Arial" }}>{cfg.title || "Game Title"}</div>
+        <div style={{ fontSize: "13px", color: cfg.textColor, opacity: 0.7, marginTop: "8px", fontFamily: "Arial" }}>{cfg.subtitle}</div>
+        <div style={{ marginTop: "16px", background: cfg.accentColor, color: "#fff", borderRadius: "8px", padding: "8px 24px", display: "inline-block", fontSize: "13px", fontFamily: "Arial" }}>Play</div>
+      </div>
+      <p className="text-[10px] text-amber-400">⚠ Splash changes apply after <strong>Rebuild from scratch</strong>.</p>
+      <button onClick={save} disabled={saving}
+        className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold rounded-xl disabled:opacity-50 transition-colors self-start">
+        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? "✓ Saved" : "Save splash config"}
+      </button>
     </div>
   );
 }
@@ -306,7 +362,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [rebuilding, setRebuilding]   = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft]     = useState("");
-  const [rightTab, setRightTab]         = useState<"assets" | "platforms" | "scoring">("assets");
+  const [rightTab, setRightTab]         = useState<"assets" | "platforms" | "scoring" | "splash">("assets");
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -457,10 +513,10 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "platforms", "scoring"] as const).map(tab => (
-                <button key={tab} onClick={() => setRightTab(tab)}
-                  className={`px-4 py-2 text-xs font-medium capitalize transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
-                  {tab === "assets" ? "🎨 Art Assets" : tab === "platforms" ? "📱 Platforms" : "⭐ Scoring"}
+              {(["assets", "platforms", "splash", "scoring"] as const).map(tab => (
+                <button key={tab} onClick={() => setRightTab(tab as any)}
+                  className={`px-3 py-2 text-xs font-medium capitalize transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
+                  {tab === "assets" ? "🎨 Art Assets" : tab === "platforms" ? "📱 Platforms" : tab === "splash" ? "🎬 Splash" : "⭐ Scoring"}
                 </button>
               ))}
             </div>
@@ -469,6 +525,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
             {rightTab === "platforms" && (
               <PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} />
             )}
+            {rightTab === "splash"    && <SplashEditor projectId={project.id} gameTitle={project.title} />}
             {rightTab === "scoring"   && <ScoringDesigner projectId={project.id} />}
 
             {isBuilding && (

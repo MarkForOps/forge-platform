@@ -202,6 +202,12 @@ class GameScene extends Phaser.Scene {
                   Phaser.Input.Keyboard.JustDown(this.cursors.space) ||
                   Phaser.Input.Keyboard.JustDown(this.wasd.up);
 
+    // Track facing direction and walk frame for sprite animation
+    if (left)  { this._facingRight = false; this._walkFrame = (this._walkFrame + delta * 0.008) % 2; }
+    if (right) { this._facingRight = true;  this._walkFrame = (this._walkFrame + delta * 0.008) % 2; }
+    if (!left && !right) this._walkFrame = 0;
+    this._airborne = !this.onGround;
+
     // Move
     this.pVX = left ? -this.WALK_V : right ? this.WALK_V : 0;
     if (jump && this.onGround) { this.pVY = this.JUMP_V; this.onGround = false; }
@@ -297,10 +303,38 @@ class GameScene extends Phaser.Scene {
       this.gfx.fillRect(this.goal.x - cx, this.goal.y, this.goal.w, this.goal.h);
     }
 
-    // Player
-    // TODO: draw themed player character with head, body, colour
+    // Player — direction-aware, multi-frame shape
+    // TODO: replace with themed sprite sheet using this.playerImg
+    const px = this.pX - cx;
+    const py = this.pY;
+    const fr = !!this._facingRight;
+    const step = Math.floor(this._walkFrame || 0); // 0 or 1
+    const airborne = this._airborne;
+    // Body
     this.gfx.fillStyle(hexN(CLR_PLAYER));
-    this.gfx.fillRect(this.pX - cx, this.pY, this.pW, this.pH);
+    this.gfx.fillRect(px + 4, py + 16, 28, 32);
+    // Head
+    this.gfx.fillStyle(hexN(CLR_PLAYER));
+    this.gfx.fillCircle(px + this.pW / 2, py + 10, 12);
+    // Eye (direction-dependent)
+    this.gfx.fillStyle(0xffffff);
+    const eyeOffX = fr ? 6 : -6;
+    this.gfx.fillCircle(px + this.pW / 2 + eyeOffX, py + 8, 4);
+    this.gfx.fillStyle(0x111111);
+    this.gfx.fillCircle(px + this.pW / 2 + eyeOffX + (fr ? 1 : -1), py + 8, 2);
+    // Legs (walk animation)
+    this.gfx.fillStyle(hexN(CLR_PLAYER));
+    if (airborne) {
+      // Both legs slightly apart
+      this.gfx.fillRect(px + 6,  py + 48, 10, 14);
+      this.gfx.fillRect(px + 20, py + 48, 10, 14);
+    } else if (step === 1) {
+      this.gfx.fillRect(fr ? px + 4  : px + 20, py + 48, 10, 16); // forward leg
+      this.gfx.fillRect(fr ? px + 18 : px + 6,  py + 46, 10, 12); // back leg
+    } else {
+      this.gfx.fillRect(px + 6,  py + 48, 10, 14);
+      this.gfx.fillRect(px + 20, py + 48, 10, 14);
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Plus, Save, Trash2, Wand2, Loader2, RotateCcw } from "lucide-react";
+import { ArrowLeft, Plus, Save, Trash2, Wand2, Loader2, RotateCcw, ChevronUp, ChevronDown, Pencil, Check, X, Columns } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { api } from "../lib/api";
 
@@ -19,19 +19,25 @@ const TILES = [
 
 type TileId = (typeof TILES)[number]["id"];
 interface LevelData { id: string; name: string; width: number; height: number; tileSize: number; tiles: TileId[][]; entities: any[]; }
+interface LevelMeta  { id: string; name: string; }
 
 const TS = 28; // display tile size in pixels
 
 export function LevelEditor() {
   const { projectId, levelId: routeLevelId } = useParams<{ projectId: string; levelId?: string }>();
-  const [levels, setLevels]       = useState<Pick<LevelData,"id"|"name">[]>([]);
-  const [level, setLevel]         = useState<LevelData | null>(null);
-  const [activeTile, setActive]   = useState<TileId>(1);
-  const [painting, setPainting]   = useState(false);
-  const [saving, setSaving]       = useState(false);
-  const [aiInput, setAiInput]     = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-  const [history, setHistory]     = useState<TileId[][][]>([]);
+  const [levels, setLevels]         = useState<LevelMeta[]>([]);
+  const [level, setLevel]           = useState<LevelData | null>(null);
+  const [activeTile, setActive]     = useState<TileId>(1);
+  const [painting, setPainting]     = useState(false);
+  const [saving, setSaving]         = useState(false);
+  const [aiInput, setAiInput]       = useState("");
+  const [aiLoading, setAiLoading]   = useState(false);
+  const [history, setHistory]       = useState<TileId[][][]>([]);
+  const [editingName, setEditingName] = useState<string | null>(null); // levelId being renamed
+  const [nameDraft, setNameDraft]     = useState("");
+  const [deleting, setDeleting]       = useState<string | null>(null); // levelId awaiting confirm
+  const [resizeW, setResizeW]         = useState<string>("");
+  const [showResize, setShowResize]   = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // Load level list
@@ -98,10 +104,54 @@ export function LevelEditor() {
 
   const newLevel = async () => {
     if (!projectId) return;
-    const r = await api.createLevel(projectId, { name: `Level ${levels.length + 1}` });
+    const r = await api.createLevel(projectId, { name: `Level ${levels.length + 1}`, width: 60, height: 15 });
     setLevels(l => [...l, { id: r.data.id, name: r.data.name }]);
     setLevel(r.data);
     setHistory([]);
+  };
+
+  const commitRename = async (levelId: string) => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed || !projectId) { setEditingName(null); return; }
+    await api.renameLevel(projectId, levelId, trimmed);
+    setLevels(ls => ls.map(l => l.id === levelId ? { ...l, name: trimmed } : l));
+    if (level?.id === levelId) setLevel(prev => prev ? { ...prev, name: trimmed } : prev);
+    setEditingName(null);
+  };
+
+  const confirmDelete = async (levelId: string) => {
+    if (!projectId) return;
+    await api.deleteLevel(projectId, levelId);
+    const next = levels.filter(l => l.id !== levelId);
+    setLevels(next);
+    setDeleting(null);
+    if (level?.id === levelId) {
+      if (next.length > 0) loadLevel(next[0].id);
+      else setLevel(null);
+    }
+  };
+
+  const moveLevel = async (idx: number, dir: -1 | 1) => {
+    if (!projectId) return;
+    const newOrder = [...levels];
+    const target = idx + dir;
+    if (target < 0 || target >= newOrder.length) return;
+    [newOrder[idx], newOrder[target]] = [newOrder[target], newOrder[idx]];
+    setLevels(newOrder);
+    await api.reorderLevels(projectId, newOrder.map(l => l.id));
+  };
+
+  const resizeLevel = () => {
+    const newW = parseInt(resizeW, 10);
+    if (!level || isNaN(newW) || newW < 10 || newW > 200) return;
+    const current = level.tiles;
+    const newTiles = current.map(row => {
+      if (newW > row.length) return [...row, ...Array(newW - row.length).fill(0)];
+      return row.slice(0, newW);
+    }) as TileId[][];
+    setLevel({ ...level, width: newW, tiles: newTiles });
+    setShowResize(false);
+    setResizeW("");
   };
 
   const [aiError, setAiError] = useState<string | null>(null);
@@ -153,19 +203,46 @@ export function LevelEditor() {
 
         <div className="flex flex-1 overflow-hidden">
           {/* Left: level list + tile palette */}
-          <aside className="w-44 border-r border-gray-800 bg-gray-900 flex flex-col overflow-y-auto flex-shrink-0">
+          <aside className="w-52 border-r border-gray-800 bg-gray-900 flex flex-col overflow-y-auto flex-shrink-0">
+            {/* Level list */}
             <div className="p-3 border-b border-gray-800">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold text-gray-500 uppercase">Levels</span>
-                <button onClick={newLevel} className="text-violet-400 hover:text-violet-300"><Plus className="w-3.5 h-3.5" /></button>
+                <button onClick={newLevel} title="New level" className="text-violet-400 hover:text-violet-300"><Plus className="w-3.5 h-3.5" /></button>
               </div>
-              {levels.map(l => (
-                <button key={l.id} onClick={() => loadLevel(l.id)}
-                  className={`w-full text-left text-xs px-2 py-1.5 rounded-lg mb-1 transition-colors ${level?.id === l.id ? "bg-violet-600/20 text-violet-300" : "text-gray-400 hover:bg-gray-800"}`}>
-                  {l.name}
-                </button>
+              {levels.map((l, idx) => (
+                <div key={l.id} className={`group rounded-lg mb-1 ${level?.id === l.id ? "bg-violet-600/20 ring-1 ring-violet-500/40" : "hover:bg-gray-800"}`}>
+                  {editingName === l.id ? (
+                    <div className="flex items-center gap-1 px-2 py-1">
+                      <input autoFocus value={nameDraft} onChange={e => setNameDraft(e.target.value)}
+                        onKeyDown={e => { if (e.key === "Enter") commitRename(l.id); if (e.key === "Escape") setEditingName(null); }}
+                        className="flex-1 bg-gray-800 text-xs text-gray-200 rounded px-1 py-0.5 outline-none min-w-0" />
+                      <button onClick={() => commitRename(l.id)} className="text-green-400 hover:text-green-300"><Check className="w-3 h-3" /></button>
+                      <button onClick={() => setEditingName(null)} className="text-gray-500 hover:text-gray-300"><X className="w-3 h-3" /></button>
+                    </div>
+                  ) : deleting === l.id ? (
+                    <div className="px-2 py-1.5">
+                      <p className="text-[10px] text-red-400 mb-1">Delete "{l.name}"?</p>
+                      <div className="flex gap-1">
+                        <button onClick={() => confirmDelete(l.id)} className="flex-1 text-[10px] bg-red-600 hover:bg-red-500 text-white rounded px-1 py-0.5">Delete</button>
+                        <button onClick={() => setDeleting(null)} className="flex-1 text-[10px] bg-gray-700 hover:bg-gray-600 text-gray-300 rounded px-1 py-0.5">Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-0.5 px-1 py-1">
+                      <button onClick={() => loadLevel(l.id)} className={`flex-1 text-left text-xs px-1 truncate ${level?.id === l.id ? "text-violet-300" : "text-gray-400"}`}>{l.name}</button>
+                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button onClick={() => moveLevel(idx, -1)} disabled={idx === 0} title="Move up" className="text-gray-600 hover:text-gray-300 disabled:opacity-20"><ChevronUp className="w-3 h-3" /></button>
+                        <button onClick={() => moveLevel(idx, 1)} disabled={idx === levels.length - 1} title="Move down" className="text-gray-600 hover:text-gray-300 disabled:opacity-20"><ChevronDown className="w-3 h-3" /></button>
+                        <button onClick={() => { setEditingName(l.id); setNameDraft(l.name); }} title="Rename" className="text-gray-600 hover:text-violet-400"><Pencil className="w-3 h-3" /></button>
+                        <button onClick={() => setDeleting(l.id)} title="Delete" className="text-gray-600 hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
+            {/* Tile palette */}
             <div className="p-3">
               <span className="text-xs font-semibold text-gray-500 uppercase block mb-2">Tiles</span>
               <div className="space-y-1">
@@ -180,22 +257,49 @@ export function LevelEditor() {
             </div>
           </aside>
 
-          {/* Canvas */}
-          <div className="flex-1 overflow-auto bg-gray-950 flex items-start justify-start p-4">
-            {level ? (
-              <canvas ref={canvasRef} className="cursor-crosshair border border-gray-800 rounded-lg"
-                onMouseDown={e => { pushHistory(); startPaint(e); }}
-                onMouseMove={paint}
-                onMouseUp={() => setPainting(false)}
-                onMouseLeave={() => setPainting(false)} />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-gray-600">
-                <span className="text-sm">No level loaded</span>
-                <button onClick={newLevel} className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm rounded-lg transition-colors">
-                  <Plus className="w-4 h-4" /> New Level
-                </button>
+          {/* Canvas area */}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* Canvas toolbar */}
+            {level && (
+              <div className="flex items-center gap-3 px-4 py-2 border-b border-gray-800 bg-gray-900/60 flex-shrink-0">
+                <span className="text-xs text-gray-500">{level.width} × {level.height} tiles</span>
+                <span className="text-xs text-gray-600">({level.width * TS}×{level.height * TS}px canvas)</span>
+                <div className="flex-1" />
+                {showResize ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-400">Width (cols):</span>
+                    <input type="number" min={10} max={200} value={resizeW}
+                      onChange={e => setResizeW(e.target.value)}
+                      onKeyDown={e => e.key === "Enter" && resizeLevel()}
+                      placeholder={String(level.width)}
+                      className="w-16 bg-gray-800 text-xs text-gray-200 rounded px-2 py-1 outline-none border border-gray-700 focus:border-violet-500" />
+                    <button onClick={resizeLevel} className="text-xs bg-violet-600 hover:bg-violet-500 text-white px-2 py-1 rounded">Apply</button>
+                    <button onClick={() => setShowResize(false)} className="text-gray-500 hover:text-gray-300"><X className="w-3.5 h-3.5" /></button>
+                  </div>
+                ) : (
+                  <button onClick={() => { setShowResize(true); setResizeW(String(level.width)); }}
+                    className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-200 px-2 py-1 rounded-lg border border-gray-700 hover:border-gray-600 transition-colors">
+                    <Columns className="w-3 h-3" /> Resize level
+                  </button>
+                )}
               </div>
             )}
+            <div className="flex-1 overflow-auto bg-gray-950 p-4">
+              {level ? (
+                <canvas ref={canvasRef} className="cursor-crosshair border border-gray-800 rounded-lg"
+                  onMouseDown={e => { pushHistory(); startPaint(e); }}
+                  onMouseMove={paint}
+                  onMouseUp={() => setPainting(false)}
+                  onMouseLeave={() => setPainting(false)} />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-gray-600">
+                  <span className="text-sm">No level loaded</span>
+                  <button onClick={newLevel} className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm rounded-lg transition-colors">
+                    <Plus className="w-4 h-4" /> New Level
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

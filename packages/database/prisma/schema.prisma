@@ -70,8 +70,11 @@ model Project {
   // Platform targets selected by user
   targetPlatforms String[]        @default(["web"])
 
-  // Custom asset overrides: { charPath, charUrl, bgPath, bgUrl }
+  // Custom asset overrides: { charPath, charUrl, bgPath, bgUrl, propPath, propUrl }
   customAssets    Json?
+
+  // Splash/menu screen customisation: { title, subtitle, bgColor, textColor }
+  splashConfig    Json?
 
   // Publishing
   publishedAt     DateTime?
@@ -215,7 +218,8 @@ model Level {
   projectId   String
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   name        String   @default("Level 1")
-  width       Int      @default(20)
+  sortOrder   Int      @default(0)
+  width       Int      @default(60)
   height      Int      @default(15)
   tileSize    Int      @default(32)
   tiles       Json     // 2D array of tile IDs

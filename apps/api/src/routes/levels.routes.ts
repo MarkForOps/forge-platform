@@ -13,10 +13,10 @@ function emptyGrid(w: number, h: number) {
 /** GET /projects/:projectId/levels */
 router.get("/", requireAuth, async (req, res, next) => {
   try {
-    const levels = await prisma.level.findMany({
+    const levels = await (prisma.level.findMany as any)({
       where: { projectId: param(req, "projectId") },
-      select: { id: true, name: true, width: true, height: true, createdAt: true },
-      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, width: true, height: true, sortOrder: true, createdAt: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
     res.json(levels);
   } catch (err) { next(err); }
@@ -25,16 +25,34 @@ router.get("/", requireAuth, async (req, res, next) => {
 /** POST /projects/:projectId/levels — create a blank level */
 router.post("/", requireAuth, async (req, res, next) => {
   try {
-    const { name = "Level 1", width = 20, height = 15, tileSize = 32 } = req.body;
-    const level = await prisma.level.create({
+    const { name = "Level 1", width = 60, height = 15, tileSize = 32 } = req.body;
+    // sortOrder = current count so new level goes to end
+    const count = await prisma.level.count({ where: { projectId: param(req, "projectId") } });
+    const level = await (prisma.level.create as any)({
       data: {
         projectId: param(req, "projectId"),
         name, width, height, tileSize,
+        sortOrder: count,
         tiles: emptyGrid(width, height),
         entities: [],
       },
     });
     res.status(201).json(level);
+  } catch (err) { next(err); }
+});
+
+/** PATCH /projects/:projectId/levels/reorder — bulk update sortOrder */
+router.patch("/reorder", requireAuth, async (req, res, next) => {
+  try {
+    // body: { order: ["levelId1", "levelId2", ...] }
+    const { order } = req.body as { order: string[] };
+    if (!Array.isArray(order)) return res.status(400).json({ error: "order array required" });
+    await Promise.all(
+      order.map((id: string, idx: number) =>
+        (prisma.level.update as any)({ where: { id }, data: { sortOrder: idx } })
+      )
+    );
+    res.json({ ok: true });
   } catch (err) { next(err); }
 });
 
