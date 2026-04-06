@@ -5,10 +5,12 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "nodemon --watch src --ext ts --exec tsx src/index.ts",
-    "build": "tsc",
+    "build": "tsc --project tsconfig.json",
     "start": "node dist/index.js",
     "worker": "tsx src/workers/pipeline.worker.ts",
-    "test": "vitest run --reporter=verbose"
+    "test": "vitest run --reporter=verbose",
+    "db:generate": "prisma generate --schema ../../packages/database/prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema ../../packages/database/prisma/schema.prisma"
   },
   "keywords": [],
   "author": "",

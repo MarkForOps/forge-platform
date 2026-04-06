@@ -1,8 +1,9 @@
-import { Router } from "express";
+import { Router, Request } from "express";
 import { requireAuth } from "../middleware/auth.middleware";
 import { ProjectService } from "../services/project.service";
 
 const router = Router();
+const param = (req: Request, key: string): string => req.params[key] as string;
 
 /** GET /projects — list all projects for authenticated user */
 router.get("/", requireAuth, async (req, res, next) => {
@@ -27,7 +28,7 @@ router.post("/", requireAuth, async (req, res, next) => {
 /** GET /projects/:id — get a single project */
 router.get("/:id", requireAuth, async (req, res, next) => {
   try {
-    const project = await ProjectService.get(req.userId!, req.params.id);
+    const project = await ProjectService.get(req.userId!, param(req, "id"));
     if (!project) return res.status(404).json({ error: "Not found" });
     res.json({ project });
   } catch (err) { next(err); }
@@ -36,7 +37,7 @@ router.get("/:id", requireAuth, async (req, res, next) => {
 /** DELETE /projects/:id — archive a project */
 router.delete("/:id", requireAuth, async (req, res, next) => {
   try {
-    await ProjectService.delete(req.userId!, req.params.id);
+    await ProjectService.delete(req.userId!, param(req, "id"));
     res.json({ success: true });
   } catch (err) { next(err); }
 });

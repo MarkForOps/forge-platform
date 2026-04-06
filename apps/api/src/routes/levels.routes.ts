@@ -1,9 +1,10 @@
-import { Router } from "express";
+import { Router, Request } from "express";
 import { requireAuth } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
 import { getOpenAI } from "../services/pipeline.runner";
 
 const router = Router({ mergeParams: true }); // mounted at /projects/:projectId/levels
+const param = (req: Request, key: string): string => req.params[key] as string;
 
 function emptyGrid(w: number, h: number) {
   return Array.from({ length: h }, () => Array(w).fill(0));
@@ -13,7 +14,7 @@ function emptyGrid(w: number, h: number) {
 router.get("/", requireAuth, async (req, res, next) => {
   try {
     const levels = await prisma.level.findMany({
-      where: { projectId: req.params.projectId },
+      where: { projectId: param(req, "projectId") },
       select: { id: true, name: true, width: true, height: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     });
@@ -27,7 +28,7 @@ router.post("/", requireAuth, async (req, res, next) => {
     const { name = "Level 1", width = 20, height = 15, tileSize = 32 } = req.body;
     const level = await prisma.level.create({
       data: {
-        projectId: req.params.projectId,
+        projectId: param(req, "projectId"),
         name, width, height, tileSize,
         tiles: emptyGrid(width, height),
         entities: [],
@@ -40,8 +41,8 @@ router.post("/", requireAuth, async (req, res, next) => {
 /** GET /projects/:projectId/levels/:levelId */
 router.get("/:levelId", requireAuth, async (req, res, next) => {
   try {
-    const level = await prisma.level.findUnique({ where: { id: req.params.levelId } });
-    if (!level || level.projectId !== req.params.projectId) return res.status(404).json({ error: "Not found" });
+    const level = await prisma.level.findUnique({ where: { id: param(req, "levelId") } });
+    if (!level || level.projectId !== param(req, "projectId")) return res.status(404).json({ error: "Not found" });
     res.json(level);
   } catch (err) { next(err); }
 });
@@ -51,7 +52,7 @@ router.put("/:levelId", requireAuth, async (req, res, next) => {
   try {
     const { tiles, entities, name } = req.body;
     const level = await prisma.level.update({
-      where: { id: req.params.levelId },
+      where: { id: param(req, "levelId") },
       data: { ...(tiles && { tiles }), ...(entities && { entities }), ...(name && { name }) },
     });
     res.json(level);
@@ -61,7 +62,7 @@ router.put("/:levelId", requireAuth, async (req, res, next) => {
 /** DELETE /projects/:projectId/levels/:levelId */
 router.delete("/:levelId", requireAuth, async (req, res, next) => {
   try {
-    await prisma.level.delete({ where: { id: req.params.levelId } });
+    await prisma.level.delete({ where: { id: param(req, "levelId") } });
     res.status(204).end();
   } catch (err) { next(err); }
 });
@@ -72,8 +73,8 @@ router.post("/:levelId/ai-edit", requireAuth, async (req, res, next) => {
     const { instruction } = req.body;
     if (!instruction) return res.status(400).json({ error: "instruction required" });
 
-    const level = await prisma.level.findUnique({ where: { id: req.params.levelId } });
-    if (!level || level.projectId !== req.params.projectId) return res.status(404).json({ error: "Not found" });
+    const level = await prisma.level.findUnique({ where: { id: param(req, "levelId") } });
+    if (!level || level.projectId !== param(req, "projectId")) return res.status(404).json({ error: "Not found" });
 
     const openai = await getOpenAI();
     const response = await openai.chat.completions.create({

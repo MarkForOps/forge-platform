@@ -6,15 +6,14 @@
  *   Gross revenue  → store cut (30%) → net
  *   Net            → platform share (15%) → creator amount (85% of net)
  */
-import Stripe from "stripe";
 import { prisma } from "../lib/prisma";
+import { getStripeClient, StripeClient } from "../lib/stripe-client";
 
-const PLATFORM_SHARE = 0.15;   // 15% of net
-const STORE_CUT      = 0.30;   // Apple/Google cut
+const PLATFORM_SHARE = 0.15;
+const STORE_CUT      = 0.30;
 
-function getStripe(): Stripe | null {
-  if (!process.env.STRIPE_SECRET_KEY) return null;
-  return new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
+function getStripe(): StripeClient | null {
+  return getStripeClient();
 }
 
 // ── Stripe Connect onboarding ─────────────────────────────────────────────────

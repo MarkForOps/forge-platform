@@ -4,6 +4,23 @@ import { requireAuth } from "../middleware/auth.middleware";
 
 const router = Router();
 
+/**
+ * Cookie options.
+ * In production the API (Railway) and frontend (Vercel) are on different
+ * domains, so we need SameSite=None + Secure to allow cross-site cookies.
+ * In dev we stay with Lax (no HTTPS required on localhost).
+ */
+function cookieOpts(): import("express").CookieOptions {
+  const isProd = process.env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure:   isProd,
+    sameSite: isProd ? "none" : "lax",
+    maxAge:   7 * 24 * 60 * 60 * 1000, // 7 days
+    path:     "/",
+  };
+}
+
 /** POST /auth/signup — create new account */
 router.post("/signup", async (req, res, next) => {
   try {
@@ -12,7 +29,7 @@ router.post("/signup", async (req, res, next) => {
     if (password.length < 8) throw new Error("Password must be 8+ characters");
 
     const { user, token } = await AuthService.signup(email, password);
-    res.cookie("token", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" });
+    res.cookie("token", token, cookieOpts());
     res.status(201).json({ user });
   } catch (err) { next(err); }
 });
@@ -22,14 +39,14 @@ router.post("/signin", async (req, res, next) => {
   try {
     const { email, password } = req.body;
     const { user, token } = await AuthService.signin(email, password);
-    res.cookie("token", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" });
+    res.cookie("token", token, cookieOpts());
     res.json({ user });
   } catch (err) { next(err); }
 });
 
 /** POST /auth/signout — clear token cookie */
 router.post("/signout", (_req, res) => {
-  res.clearCookie("token");
+  res.clearCookie("token", cookieOpts());
   res.json({ success: true });
 });
 

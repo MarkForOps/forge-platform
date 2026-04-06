@@ -1,8 +1,10 @@
-import Stripe from "stripe";
 import { prisma } from "../lib/prisma";
 import { Plan } from "@prisma/client";
+import {
+  createStripeClient, StripeEvent, StripeCheckout, StripeInvoice, StripeSubscription,
+} from "../lib/stripe-client";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "sk_test_placeholder");
+const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY || "sk_test_placeholder");
 
 /** Credit grants per plan on subscription renewal */
 const PLAN_CREDITS: Record<string, number> = {
@@ -21,10 +23,10 @@ export class BillingService {
    * Handle a verified Stripe webhook event.
    * Updates plan, credits, and Stripe IDs on the user record.
    */
-  static async handleWebhook(event: Stripe.Event): Promise<void> {
+  static async handleWebhook(event: StripeEvent): Promise<void> {
     switch (event.type) {
       case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
+        const session = event.data.object as StripeCheckout;
         const userId = session.metadata?.userId;
         if (!userId) return;
 
@@ -45,7 +47,7 @@ export class BillingService {
       }
 
       case "invoice.paid": {
-        const invoice = event.data.object as Stripe.Invoice;
+        const invoice = event.data.object as StripeInvoice;
         const customerId = invoice.customer as string;
         const user = await prisma.user.findFirst({ where: { stripeCustomerId: customerId } });
         if (!user) return;
@@ -67,7 +69,7 @@ export class BillingService {
       }
 
       case "customer.subscription.deleted": {
-        const sub = event.data.object as Stripe.Subscription;
+        const sub = event.data.object as StripeSubscription;
         const user = await prisma.user.findFirst({ where: { stripeSubId: sub.id } });
         if (!user) return;
         await prisma.user.update({

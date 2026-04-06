@@ -18,6 +18,7 @@ import * as https from "https";
 import * as http from "http";
 import { prisma } from "../lib/prisma";
 import { getEngineTemplate } from "../engines/index";
+import { getBuildsDir, gameHtmlPath, thumbPath, bgPath } from "../lib/storage";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -101,12 +102,10 @@ async function generateThumbnail(
       n: 1, size: "1024x1024", quality: "standard",
     });
 
-    const imgUrl = response.data[0]?.url;
+    const imgUrl = response.data?.[0]?.url;
     if (!imgUrl) return;
 
-    const outDir = path.resolve(process.cwd(), "..", "..", "game-builds");
-    fs.mkdirSync(outDir, { recursive: true });
-    await downloadFile(imgUrl, path.join(outDir, `${projectId}-thumb.png`));
+    await downloadFile(imgUrl, thumbPath(projectId));
     console.log(`[pipeline] Thumbnail saved for ${projectId}`);
   } catch (err: any) {
     console.warn(`[pipeline] Thumbnail skipped: ${err.message}`);
@@ -136,12 +135,10 @@ async function generateBackground(
       n: 1, size: "1024x1024", quality: "standard",
     });
 
-    const imgUrl = response.data[0]?.url;
+    const imgUrl = response.data?.[0]?.url;
     if (!imgUrl) return;
 
-    const outDir = path.resolve(process.cwd(), "..", "..", "game-builds");
-    fs.mkdirSync(outDir, { recursive: true });
-    await downloadFile(imgUrl, path.join(outDir, `${projectId}-bg.png`));
+    await downloadFile(imgUrl, bgPath(projectId));
     console.log(`[pipeline] Background image saved for ${projectId}`);
   } catch (err: any) {
     console.warn(`[pipeline] Background generation skipped: ${err.message}`);
@@ -261,9 +258,7 @@ async function stage5_Build(
   try { title = JSON.parse(gdd).title ?? title; } catch {}
 
   const API_BASE = process.env.API_URL ?? "http://localhost:3000";
-  const hasBg    = fs.existsSync(path.join(
-    path.resolve(process.cwd(), "..", "..", "game-builds"), `${projectId}-bg.png`
-  ));
+  const hasBg    = fs.existsSync(bgPath(projectId));
 
   const forgeGlobals = `
 window.FORGE_BG_URL = ${hasBg ? `'${API_BASE}/projects/${projectId}/pipeline/background'` : "null"};
@@ -396,10 +391,8 @@ ${gameCode}
 </body>
 </html>`;
 
-  // Ensure output directory exists
-  const outDir = path.resolve(process.cwd(), "..", "..", "game-builds");
-  fs.mkdirSync(outDir, { recursive: true });
-  const outFile = path.join(outDir, `${projectId}.html`);
+  // Write to persistent builds directory
+  const outFile = gameHtmlPath(projectId);
   fs.writeFileSync(outFile, html, "utf-8");
 
   // Store path in DB

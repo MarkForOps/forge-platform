@@ -25,7 +25,24 @@ export function createApp() {
 
   app.use("/webhooks", express.raw({ type: "application/json" }));
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
-  app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173", credentials: true }));
+
+  // Allow requests from the configured frontend origin (Vercel in prod, localhost in dev).
+  // The "none" SameSite cookie requires credentials:true + an explicit origin (not "*").
+  const allowedOrigins = [
+    process.env.FRONTEND_URL || "http://localhost:5173",
+    "http://localhost:5173",
+    "http://localhost:4173",
+  ].filter(Boolean);
+
+  app.use(cors({
+    origin: (origin, cb) => {
+      // Allow requests with no origin (Postman, curl, server-to-server)
+      if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+      cb(new Error(`CORS: origin ${origin} not allowed`));
+    },
+    credentials: true,
+    exposedHeaders: ["Set-Cookie"],
+  }));
   app.use(express.json());
   app.use(cookieParser());
   app.use(rateLimit(100, 60_000));

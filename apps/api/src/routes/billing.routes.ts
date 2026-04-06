@@ -1,13 +1,13 @@
 import { Router } from "express";
-import Stripe from "stripe";
 import { requireAuth } from "../middleware/auth.middleware";
+import { createStripeClient } from "../lib/stripe-client";
 import { prisma } from "../lib/prisma";
 import {
   createOnboardingLink, syncConnectStatus,
   getEarningsSummary, triggerPayout, recordRevenue,
 } from "../services/revenue.service";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "sk_test_placeholder");
+const stripe = createStripeClient(process.env.STRIPE_SECRET_KEY || "sk_test_placeholder");
 const router = Router();
 
 const PLANS: Record<string, string> = {

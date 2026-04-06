@@ -1,0 +1,34 @@
+# Forge Platform — Railway deployment config
+# Place this file at the repository root.
+# Railway deploys the whole monorepo; this config builds and starts the API.
+
+[build]
+builder = "nixpacks"
+buildCommand = """
+  npm ci --ignore-scripts && \
+  cd packages/database && \
+  npx prisma generate && \
+  npx prisma migrate deploy && \
+  cd ../../apps/api && \
+  npm run build
+"""
+
+[deploy]
+startCommand    = "node apps/api/dist/index.js"
+healthcheckPath = "/health"
+healthcheckTimeout = 30
+restartPolicyType  = "ON_FAILURE"
+restartPolicyMaxRetries = 3
+
+# Required environment variables — set these in the Railway service dashboard:
+#
+#   DATABASE_URL      postgresql://...  (Neon pooled connection string)
+#   JWT_SECRET        <openssl rand -hex 32>
+#   FRONTEND_URL      https://your-app.vercel.app
+#   API_URL           https://your-api.railway.app
+#   NODE_ENV          production
+#   GAME_BUILDS_DIR   /data/game-builds  (mount a Railway Volume at /data)
+#
+# Optional:
+#   OPENAI_API_KEY    sk-...  (can also be set via the Settings UI)
+#   STRIPE_SECRET_KEY sk-...  (required for creator payouts)

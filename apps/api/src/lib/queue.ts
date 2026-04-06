@@ -25,5 +25,5 @@ export function getPublishQueue(): Queue {
 }
 
 /** Back-compat named exports — these DO NOT connect at import time */
-export const pipelineQueue = { add: (...args: any[]) => getPipelineQueue().add(...args) } as unknown as Queue;
-export const publishQueue  = { add: (...args: any[]) => getPublishQueue().add(...args)  } as unknown as Queue;
+export const pipelineQueue = { add: (name: string, data: unknown, opts?: unknown) => getPipelineQueue().add(name, data, opts as any) } as unknown as Queue;
+export const publishQueue  = { add: (name: string, data: unknown, opts?: unknown) => getPublishQueue().add(name, data, opts as any)  } as unknown as Queue;

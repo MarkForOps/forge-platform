@@ -1,29 +1,30 @@
-import { Router } from "express";
+import { Router, Request } from "express";
 import * as fs from "fs";
-import * as path from "path";
 import { requireAuth } from "../middleware/auth.middleware";
+import { thumbPath, bgPath } from "../lib/storage";
 import { PipelineService } from "../services/pipeline.service";
 import { runPipelineDirect } from "../services/pipeline.runner";
 import { prisma } from "../lib/prisma";
 
 const router = Router();
+/** Express params are typed as `string | string[]`; route params are always strings. */
+const param = (req: Request, key: string): string => req.params[key] as string;
 
 /** POST /projects/:id/pipeline/start — kick off the game creation pipeline */
 router.post("/:id/pipeline/start", requireAuth, async (req, res, next) => {
   try {
+    const id = param(req, "id");
     const project = await prisma.project.findFirst({
-      where: { id: req.params.id, userId: req.userId! },
+      where: { id, userId: req.userId! },
     });
     if (!project) return res.status(404).json({ error: "Project not found" });
     if (project.status !== "PENDING") {
       return res.status(409).json({ error: "Pipeline already started" });
     }
 
-    // Run pipeline directly in-process (fire-and-forget, no Redis needed).
-    // BullMQ/Redis can be added later for production scale.
     setImmediate(() =>
-      runPipelineDirect(req.params.id, project.description).catch(err => {
-        console.error(`Pipeline failed for project ${req.params.id}:`, err.message);
+      runPipelineDirect(id, project.description).catch(err => {
+        console.error(`Pipeline failed for project ${id}:`, err.message);
       })
     );
 
@@ -54,18 +55,18 @@ router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
 
   let lastLogId: string | undefined;
 
+  const id = param(req, "id");
   const interval = setInterval(async () => {
     try {
       const project = await prisma.project.findFirst({
-        where: { id: req.params.id, userId: req.userId! },
+        where: { id, userId: req.userId! },
         select: { status: true, currentStage: true },
       });
       if (!project) { clearInterval(interval); res.end(); return; }
 
-      // Fetch any new agent log entries since last poll
       const newLogs = await prisma.agentLog.findMany({
         where: {
-          projectId: req.params.id,
+          projectId: id,
           ...(lastLogId ? { id: { gt: lastLogId } } : {}),
         },
         orderBy: { createdAt: "asc" },
@@ -101,24 +102,22 @@ router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
 /** GET /projects/:id/pipeline/background — serve the DALL-E 3 background scene image */
 router.get("/:id/pipeline/background", async (req, res, next) => {
   try {
-    const outDir  = path.resolve(process.cwd(), "..", "..", "game-builds");
-    const imgPath = path.join(outDir, `${req.params.id}-bg.png`);
-    if (!fs.existsSync(imgPath)) return res.status(404).end();
+    const p = bgPath(param(req, "id"));
+    if (!fs.existsSync(p)) return res.status(404).end();
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Cache-Control", "public, max-age=86400");
-    res.sendFile(imgPath);
+    res.sendFile(p);
   } catch (err) { next(err); }
 });
 
 /** GET /projects/:id/pipeline/thumbnail — serve the DALL-E 3 preview image */
 router.get("/:id/pipeline/thumbnail", requireAuth, async (req, res, next) => {
   try {
-    const outDir  = path.resolve(process.cwd(), "..", "..", "game-builds");
-    const imgPath = path.join(outDir, `${req.params.id}-thumb.png`);
-    if (!fs.existsSync(imgPath)) return res.status(404).end();
+    const p = thumbPath(param(req, "id"));
+    if (!fs.existsSync(p)) return res.status(404).end();
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Cache-Control", "public, max-age=86400");
-    res.sendFile(imgPath);
+    res.sendFile(p);
   } catch (err) { next(err); }
 });
 
@@ -126,7 +125,7 @@ router.get("/:id/pipeline/thumbnail", requireAuth, async (req, res, next) => {
 router.get("/:id/pipeline/play", requireAuth, async (req, res, next) => {
   try {
     const project = await prisma.project.findFirst({
-      where: { id: req.params.id, userId: req.userId! },
+      where: { id: param(req, "id"), userId: req.userId! },
       select: { gamePath: true, status: true },
     });
     if (!project) return res.status(404).json({ error: "Project not found" });
@@ -143,13 +142,14 @@ router.get("/:id/pipeline/play", requireAuth, async (req, res, next) => {
 /** GET /projects/:id/pipeline/play-url — return the play URL for the frontend */
 router.get("/:id/pipeline/play-url", requireAuth, async (req, res, next) => {
   try {
+    const id = param(req, "id");
     const project = await prisma.project.findFirst({
-      where: { id: req.params.id, userId: req.userId! },
+      where: { id, userId: req.userId! },
       select: { gamePath: true },
     });
     if (!project) return res.status(404).json({ error: "Project not found" });
     const ready = !!project.gamePath && fs.existsSync(project.gamePath);
-    res.json({ ready, url: ready ? `/projects/${req.params.id}/pipeline/play` : null });
+    res.json({ ready, url: ready ? `/projects/${id}/pipeline/play` : null });
   } catch (err) { next(err); }
 });
 
@@ -160,7 +160,7 @@ router.post("/:id/publish", requireAuth, async (req, res, next) => {
     if (!["ios", "android", "both"].includes(platform)) {
       throw Object.assign(new Error("platform must be ios | android | both"), { status: 400 });
     }
-    const jobId = await PipelineService.publish(req.userId!, req.params.id, platform);
+    const jobId = await PipelineService.publish(req.userId!, param(req, "id"), platform);
     res.json({ jobId });
   } catch (err) { next(err); }
 });
