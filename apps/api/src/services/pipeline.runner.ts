@@ -15,6 +15,7 @@ import OpenAI from "openai";
 import * as fs from "fs";
 import * as path from "path";
 import { prisma } from "../lib/prisma";
+import { getEngineTemplate } from "../engines/index";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -122,28 +123,29 @@ Return JSON:
   );
 }
 
-/** Stage 3: Generate actual Phaser.js game code. */
+/** Stage 3: Generate actual Phaser.js game code using a genre-specific scaffold. */
 async function stage3_GameEngine(
   openai: OpenAI, projectId: string, userId: string, gdd: string, assets: string,
 ): Promise<string> {
+  // Pick the right engine template based on the GDD genre
+  let genre = "arcade";
+  try { genre = JSON.parse(gdd).genre ?? "arcade"; } catch {}
+  const tpl = getEngineTemplate(genre);
+  console.log(`[pipeline] Stage 3 using engine template: ${tpl.engineName} (genre: "${genre}")`);
+
   const raw = await callGPT(openai, projectId, userId, "game-engine", 3,
-    `You are an expert HTML5 game developer specialising in Phaser 3.
-Generate a COMPLETE, PLAYABLE Phaser 3 game based on the provided GDD and asset manifest.
+    `${tpl.systemPrompt}
 
-CRITICAL RULES:
-- Output ONLY raw JavaScript code — absolutely no markdown fences, no explanation text
-- The code must work when pasted directly into a <script> tag after loading Phaser 3 from CDN
-- Use ONLY colored rectangles, circles, and text — NO external image files
-- The game must be self-contained: all config, scenes, and logic in one script
-- Must include: main menu scene, game scene with score, game-over scene with restart
-- Target canvas size: 480 x 800 (portrait mobile)
-- Use Phaser.AUTO renderer`,
-    `GDD JSON: ${gdd.slice(0, 800)}
+GDD JSON:
+${gdd.slice(0, 900)}
 
-ASSET COLOURS: ${assets.slice(0, 400)}
+ASSET COLOUR PALETTE:
+${assets.slice(0, 400)}
 
-Generate the complete Phaser 3 JavaScript game code now.`,
-    8000,
+SCAFFOLD TO COMPLETE (fill every TODO, do NOT remove any existing code):
+${tpl.scaffold}`,
+    `Complete the scaffold above now. Output ONLY the finished JavaScript — nothing else.`,
+    10000,
   );
   return stripCodeFences(raw);
 }

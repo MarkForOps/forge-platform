@@ -1,0 +1,253 @@
+export const PLATFORMER_SYSTEM_PROMPT = `You are an expert Phaser 3 game developer.
+Complete the platformer scaffold below by filling in every TODO section.
+Adapt all colours, names, character descriptions, and level theme from the GDD.
+RULES:
+- Output ONLY raw JavaScript — no markdown fences, no explanation.
+- Keep every line of the scaffold. Add code where marked TODO.
+- Canvas 480x800, Phaser.AUTO renderer.
+- Use ONLY coloured shapes/rects/circles — no image files.
+- Must include: player movement + variable jump, enemies, coins, 3 lives, level win condition.`;
+
+export const PLATFORMER_SCAFFOLD = `
+const W = 480, H = 800;
+
+// TODO: set colours from GDD artStyle
+const CLR_BG      = '#0d1b2a';
+const CLR_PLATFORM= '#1b4332';
+const CLR_PLAYER  = '#f72585';
+const CLR_ENEMY   = '#d62828';
+const CLR_COIN    = '#ffd60a';
+const CLR_GOAL    = '#4cc9f0';
+
+function hexN(h) { return parseInt(h.replace('#',''), 16); }
+
+// ── MENU ──────────────────────────────────────────────────────────────────────
+class MenuScene extends Phaser.Scene {
+  constructor() { super('Menu'); }
+  create() {
+    this.cameras.main.setBackgroundColor(CLR_BG);
+    // TODO: draw title and brief theme blurb
+    this.add.text(W/2, 260, 'GAME TITLE', { fontSize:'44px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 360, 'Arrow keys / WASD to move', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
+    this.add.text(W/2, 400, 'Space / Up to jump', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
+    this.add.text(W/2, 490, 'Tap or SPACE to Start', { fontSize:'24px', color:CLR_COIN }).setOrigin(0.5);
+    this.input.on('pointerdown', () => this.scene.start('Game'));
+    this.input.keyboard.on('keydown-SPACE', () => this.scene.start('Game'));
+  }
+}
+
+// ── GAME SCENE ────────────────────────────────────────────────────────────────
+class GameScene extends Phaser.Scene {
+  constructor() { super('Game'); }
+
+  create() {
+    this.lives  = 3;
+    this.score  = 0;
+    this.coins  = [];
+    this.enemies = [];
+    this.platforms = [];
+    this.goal   = null;
+
+    // Physics constants
+    this.GRAV    = 1600;
+    this.WALK_V  = 220;
+    this.JUMP_V  = -700;
+    this.pVX = 0; this.pVY = 0;
+    this.pW = 36; this.pH = 52;
+    this.onGround = false;
+
+    // Camera / world
+    this.camX = 0;
+    this.WORLD_W = W * 3;
+
+    this.buildLevel();
+
+    this.gfx = this.add.graphics();
+    this.scoreTxt = this.add.text(10, 10, 'Score: 0', { fontSize:'22px', color:'#fff' }).setScrollFactor(0);
+    this.livesTxt = this.add.text(W - 10, 10, 'Lives: 3', { fontSize:'22px', color:'#f00' }).setOrigin(1,0).setScrollFactor(0);
+
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
+  }
+
+  buildLevel() {
+    // Ground
+    this.platforms.push({ x: 0, y: H - 60, w: this.WORLD_W, h: 60 });
+
+    // TODO: design 12-18 platforms at varied heights that create an interesting level
+    // Add: gaps, rising sections, tricky jumps matching the theme
+    const plats = [
+      { x: 180, y: 620, w: 120, h: 20 },
+      { x: 380, y: 520, w: 150, h: 20 },
+      { x: 600, y: 440, w: 130, h: 20 },
+      { x: 800, y: 550, w: 110, h: 20 },
+      { x: 950, y: 450, w: 180, h: 20 },
+      { x: 1150, y: 370, w: 140, h: 20 },
+      { x: 1350, y: 460, w: 160, h: 20 },
+      { x: 1560, y: 360, w: 120, h: 20 },
+      { x: 1750, y: 440, w: 200, h: 20 },
+      { x: 1980, y: 330, w: 130, h: 20 },
+      { x: 2200, y: 430, w: 170, h: 20 },
+      { x: 2430, y: 320, w: 150, h: 20 },
+    ];
+    this.platforms.push(...plats);
+
+    // Coins above platforms
+    for (const p of plats)
+      for (let i = 0; i < 3; i++)
+        this.coins.push({ x: p.x + 20 + i * 36, y: p.y - 36, r: 10, collected: false });
+
+    // Enemies: patrol on platforms
+    // TODO: add enemies that match the GDD obstacles (e.g. patrolling guards, creatures)
+    for (const p of plats.filter((_, i) => i % 3 === 1))
+      this.enemies.push({ x: p.x + 20, y: p.y - 36, vx: 60, w: 32, h: 36, px: p.x, pw: p.w });
+
+    // Start position
+    this.pX = 60; this.pY = H - 120;
+
+    // Goal (flag at end)
+    const lastP = plats[plats.length - 1];
+    this.goal = { x: this.WORLD_W - 80, y: H - 130, w: 30, h: 70 };
+  }
+
+  update(time, delta) {
+    const dt = delta / 1000;
+    const left  = this.cursors.left.isDown  || this.wasd.left.isDown;
+    const right = this.cursors.right.isDown || this.wasd.right.isDown;
+    const jump  = Phaser.Input.Keyboard.JustDown(this.cursors.up)  ||
+                  Phaser.Input.Keyboard.JustDown(this.cursors.space) ||
+                  Phaser.Input.Keyboard.JustDown(this.wasd.up);
+
+    // Move
+    this.pVX = left ? -this.WALK_V : right ? this.WALK_V : 0;
+    if (jump && this.onGround) { this.pVY = this.JUMP_V; this.onGround = false; }
+    this.pVY += this.GRAV * dt;
+    this.pX  += this.pVX * dt;
+    this.pY  += this.pVY * dt;
+
+    // Clamp to world
+    if (this.pX < 0) this.pX = 0;
+    if (this.pX + this.pW > this.WORLD_W) this.pX = this.WORLD_W - this.pW;
+
+    // Platform collision
+    this.onGround = false;
+    for (const p of this.platforms) {
+      if (this.pX + this.pW > p.x && this.pX < p.x + p.w &&
+          this.pY + this.pH > p.y && this.pY + this.pH - this.pVY * dt <= p.y + 2 && this.pVY >= 0) {
+        this.pY = p.y - this.pH;
+        this.pVY = 0;
+        this.onGround = true;
+      }
+    }
+
+    // Fall death
+    if (this.pY > H + 100) { this.loseLife(); return; }
+
+    // Coins
+    for (const c of this.coins)
+      if (!c.collected && Math.abs(this.pX + this.pW/2 - c.x) < c.r + 18 && Math.abs(this.pY + this.pH/2 - c.y) < c.r + 26) {
+        c.collected = true; this.score += 10;
+      }
+
+    // Enemies patrol
+    for (const e of this.enemies) {
+      e.x += e.vx * dt;
+      if (e.x < e.px || e.x + e.w > e.px + e.pw) e.vx *= -1;
+      // Stomp detection
+      const stomped = this.pX + this.pW > e.x && this.pX < e.x + e.w &&
+                      this.pY + this.pH > e.y && this.pY + this.pH < e.y + e.h / 2 && this.pVY > 0;
+      if (stomped) { e.dead = true; this.score += 50; this.pVY = -500; }
+      else if (!e.dead && this.pX + this.pW - 6 > e.x && this.pX + 6 < e.x + e.w &&
+               this.pY + this.pH - 4 > e.y && this.pY < e.y + e.h) {
+        this.loseLife(); return;
+      }
+    }
+    this.enemies = this.enemies.filter(e => !e.dead);
+
+    // Goal
+    const g = this.goal;
+    if (g && this.pX + this.pW > g.x && this.pX < g.x + g.w && this.pY + this.pH > g.y && this.pY < g.y + g.h)
+      this.scene.start('Win', { score: this.score });
+
+    // Camera follows player
+    this.camX = Phaser.Math.Clamp(this.pX - W/2 + this.pW/2, 0, this.WORLD_W - W);
+
+    this.scoreTxt.setText('Score: ' + this.score);
+    this.livesTxt.setText('Lives: ' + this.lives);
+
+    this.draw();
+  }
+
+  loseLife() {
+    this.lives--;
+    if (this.lives <= 0) { this.scene.start('GameOver', { score: this.score }); return; }
+    this.pX = 60; this.pY = H - 120; this.pVX = 0; this.pVY = 0;
+  }
+
+  draw() {
+    this.gfx.clear();
+    const cx = this.camX;
+    // Background
+    // TODO: draw a parallax sky/theme background
+    this.gfx.fillStyle(hexN(CLR_BG));
+    this.gfx.fillRect(0, 0, W, H);
+
+    // Platforms
+    this.gfx.fillStyle(hexN(CLR_PLATFORM));
+    for (const p of this.platforms) this.gfx.fillRect(p.x - cx, p.y, p.w, p.h);
+
+    // Coins
+    this.gfx.fillStyle(hexN(CLR_COIN));
+    for (const c of this.coins) if (!c.collected) this.gfx.fillCircle(c.x - cx, c.y, c.r);
+
+    // Enemies
+    this.gfx.fillStyle(hexN(CLR_ENEMY));
+    for (const e of this.enemies) this.gfx.fillRect(e.x - cx, e.y, e.w, e.h);
+
+    // Goal flag
+    if (this.goal) {
+      this.gfx.fillStyle(hexN(CLR_GOAL));
+      this.gfx.fillRect(this.goal.x - cx, this.goal.y, this.goal.w, this.goal.h);
+    }
+
+    // Player
+    // TODO: draw themed player character with head, body, colour
+    this.gfx.fillStyle(hexN(CLR_PLAYER));
+    this.gfx.fillRect(this.pX - cx, this.pY, this.pW, this.pH);
+  }
+}
+
+// ── WIN SCENE ─────────────────────────────────────────────────────────────────
+class WinScene extends Phaser.Scene {
+  constructor() { super('Win'); }
+  init(d) { this.score = d.score; }
+  create() {
+    this.cameras.main.setBackgroundColor('#0d1b2a');
+    // TODO: themed victory celebration
+    this.add.text(W/2, 260, 'YOU WIN!!!', { fontSize:'42px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 340, 'Score: ' + this.score, { fontSize:'28px', color:'#fff' }).setOrigin(0.5);
+    this.add.text(W/2, 460, 'Tap to Play Again', { fontSize:'22px', color:'#aaa' }).setOrigin(0.5);
+    this.input.on('pointerdown', () => this.scene.start('Game'));
+  }
+}
+
+// ── GAME OVER ─────────────────────────────────────────────────────────────────
+class GameOverScene extends Phaser.Scene {
+  constructor() { super('GameOver'); }
+  init(d) { this.score = d.score; }
+  create() {
+    this.cameras.main.setBackgroundColor('#1a0000');
+    this.add.text(W/2, 280, 'GAME OVER', { fontSize:'42px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 360, 'Score: ' + this.score, { fontSize:'28px', color:CLR_COIN }).setOrigin(0.5);
+    this.add.text(W/2, 460, 'Tap to Retry', { fontSize:'22px', color:'#aaa' }).setOrigin(0.5);
+    this.input.on('pointerdown', () => this.scene.start('Game'));
+  }
+}
+
+new Phaser.Game({
+  type: Phaser.AUTO, width: W, height: H,
+  backgroundColor: CLR_BG,
+  scene: [MenuScene, GameScene, WinScene, GameOverScene],
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+});
+`.trim();
