@@ -5,6 +5,7 @@ import { Dashboard } from './pages/Dashboard'
 import { Studio } from './pages/Studio'
 import { Settings } from './pages/Settings'
 import { useAuth } from './hooks/useAuth'
+import Landing from './pages/Landing'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth()
@@ -26,7 +27,8 @@ export default function App() {
       <Route path="/studio" element={<ProtectedRoute><Studio /></ProtectedRoute>} />
       <Route path="/studio/:id" element={<ProtectedRoute><Studio /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/" element={<Landing />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

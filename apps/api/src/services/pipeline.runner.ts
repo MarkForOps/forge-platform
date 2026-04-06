@@ -14,6 +14,8 @@
 import OpenAI from "openai";
 import * as fs from "fs";
 import * as path from "path";
+import * as https from "https";
+import * as http from "http";
 import { prisma } from "../lib/prisma";
 import { getEngineTemplate } from "../engines/index";
 
@@ -70,6 +72,48 @@ async function callGPT(
     },
   });
   return output;
+}
+
+// ─── Thumbnail helper ─────────────────────────────────────────────────────────
+
+function downloadFile(url: string, dest: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const proto = url.startsWith("https") ? https : http;
+    const file = fs.createWriteStream(dest);
+    proto.get(url, res => {
+      res.pipe(file);
+      file.on("finish", () => { file.close(); resolve(); });
+    }).on("error", err => { fs.unlink(dest, () => {}); reject(err); });
+  });
+}
+
+/** Generate a DALL-E 3 preview thumbnail and save it to disk. */
+async function generateThumbnail(
+  openai: OpenAI, projectId: string, gdd: string,
+): Promise<void> {
+  try {
+    let title = "a mobile game", theme = "vibrant, colorful";
+    try { const g = JSON.parse(gdd); title = g.title ?? title; theme = g.theme ?? theme; } catch {}
+
+    const response = await openai.images.generate({
+      model:   "dall-e-3",
+      prompt:  `Game cover art thumbnail for a mobile game titled "${title}". Theme: ${theme}. Style: bold graphic design, vibrant colours, no text, square format, eye-catching app icon style.`,
+      n: 1,
+      size:    "1024x1024",
+      quality: "standard",
+    });
+
+    const imgUrl = response.data[0]?.url;
+    if (!imgUrl) return;
+
+    const outDir = path.resolve(process.cwd(), "..", "..", "game-builds");
+    fs.mkdirSync(outDir, { recursive: true });
+    await downloadFile(imgUrl, path.join(outDir, `${projectId}-thumb.png`));
+    console.log(`[pipeline] Thumbnail saved for ${projectId}`);
+  } catch (err: any) {
+    // Non-fatal — dashboard just shows placeholder icon
+    console.warn(`[pipeline] Thumbnail generation skipped: ${err.message}`);
+  }
 }
 
 // ─── Stage implementations ────────────────────────────────────────────────────
@@ -170,6 +214,30 @@ async function stage5_Build(
   let title = "My Game";
   try { title = JSON.parse(gdd).title ?? title; } catch {}
 
+  const API_BASE = process.env.API_URL ?? "http://localhost:3000";
+
+  const leaderboardSnippet = `
+// ── FORGE LEADERBOARD INTEGRATION ──────────────────────────
+(function() {
+  var API = '${API_BASE}/scores/${projectId}';
+
+  // Call this from your game-over scene: window.ForgeScore.submit(playerName, score)
+  window.ForgeScore = {
+    submit: function(name, score) {
+      fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerName: name, score: score }),
+      }).catch(function(){});
+    },
+    load: function(callback) {
+      fetch(API).then(function(r){ return r.json(); }).then(callback).catch(function(){});
+    },
+  };
+})();
+// ────────────────────────────────────────────────────────────
+`;
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -184,7 +252,7 @@ async function stage5_Build(
 </head>
 <body>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
-  <script>
+  <script>${leaderboardSnippet}
 ${gameCode}
   </script>
 </body>
@@ -257,9 +325,12 @@ export async function runPipelineDirect(
     const gdd = await stage1_GameDesign(openai, projectId, userId, description);
     console.log(`[pipeline] Stage 1 complete for ${projectId}`);
 
-    // Stage 2 — Asset manifest (color palette)
+    // Stage 2 — Asset manifest + thumbnail (run in parallel)
     await prisma.project.update({ where: { id: projectId }, data: { currentStage: 2 } });
-    const assets = await stage2_Assets(openai, projectId, userId, gdd);
+    const [assets] = await Promise.all([
+      stage2_Assets(openai, projectId, userId, gdd),
+      generateThumbnail(openai, projectId, gdd),
+    ]);
     console.log(`[pipeline] Stage 2 complete for ${projectId}`);
 
     // Stage 3 — Phaser.js game code

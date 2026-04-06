@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Gamepad2, Clock, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { Plus, Gamepad2, Clock, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -10,6 +10,8 @@ import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
 import type { Project } from "../lib/types";
 import clsx from "clsx";
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 const STATUS_ICONS: Record<string, React.ReactNode> = {
   PENDING:    <Clock className="w-4 h-4 text-gray-400" />,
@@ -25,38 +27,80 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function ProjectCard({ project }: { project: Project }) {
+  const isReady    = project.status === "READY" || project.status === "PUBLISHED";
+  const isBuilding = project.status === "BUILDING";
+  const thumbUrl   = `${API_BASE}/projects/${project.id}/pipeline/thumbnail`;
+
   return (
-    <Link to={`/studio/${project.id}`}>
-      <Card className="hover:border-gray-700 hover:bg-gray-800/50 transition-all cursor-pointer group">
-        <div className="flex items-start justify-between gap-4">
-          <div className="w-10 h-10 bg-violet-600/20 rounded-xl flex items-center justify-center flex-shrink-0">
-            <Gamepad2 className="w-5 h-5 text-violet-400" />
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-gray-400 flex-shrink-0">
-            {STATUS_ICONS[project.status]}
-            {STATUS_LABEL[project.status]}
-          </div>
+    <Card className={clsx(
+      "hover:border-gray-700 hover:bg-gray-800/50 transition-all group flex flex-col",
+      isReady && "border-green-900/40",
+    )}>
+      {/* Thumbnail */}
+      <div className="w-full h-32 bg-gray-900 rounded-lg mb-3 overflow-hidden flex-shrink-0 relative">
+        <img
+          src={thumbUrl}
+          alt={project.title}
+          className="w-full h-full object-cover"
+          onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
+        />
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <Gamepad2 className="w-8 h-8 text-gray-700" />
         </div>
-        <h3 className="font-semibold text-gray-100 mt-3 group-hover:text-violet-300 transition-colors line-clamp-1">
+      </div>
+
+      <div className="flex items-start justify-between gap-4">
+        <h3 className="font-semibold text-gray-100 group-hover:text-violet-300 transition-colors line-clamp-1 flex-1">
           {project.title}
         </h3>
-        <p className="text-sm text-gray-500 mt-1 line-clamp-2">{project.description}</p>
-        {project.status === "BUILDING" && (
-          <div className="mt-3">
-            <div className="h-1 bg-gray-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-violet-500 rounded-full transition-all"
-                style={{ width: `${Math.round((project.currentStage / 7) * 100)}%` }}
-              />
-            </div>
-            <p className="text-xs text-gray-500 mt-1">Stage {project.currentStage} of 7</p>
+        <div className="flex items-center gap-1.5 text-xs text-gray-400 flex-shrink-0">
+          {STATUS_ICONS[project.status]}
+          <span className={clsx(isReady && "text-green-400")}>{STATUS_LABEL[project.status]}</span>
+        </div>
+      </div>
+
+      <p className="text-sm text-gray-500 mt-1 line-clamp-2 flex-1">{project.description}</p>
+
+      {isBuilding && (
+        <div className="mt-3">
+          <div className="h-1 bg-gray-800 rounded-full overflow-hidden">
+            <div className="h-full bg-violet-500 rounded-full animate-pulse transition-all"
+              style={{ width: `${Math.round((project.currentStage / 7) * 100)}%` }} />
           </div>
+          <p className="text-xs text-gray-500 mt-1">Stage {project.currentStage} of 7…</p>
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center gap-2">
+        {isReady ? (
+          <>
+            <a
+              href={api.playUrl(project.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-green-500 hover:bg-green-400 text-black text-xs font-bold rounded-lg transition-colors"
+              onClick={e => e.stopPropagation()}
+            >
+              <Play className="w-3 h-3" /> Play
+            </a>
+            <Link
+              to={`/studio/${project.id}`}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg transition-colors"
+            >
+              Details
+            </Link>
+          </>
+        ) : (
+          <Link
+            to={`/studio/${project.id}`}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg transition-colors"
+          >
+            {isBuilding ? <><RefreshCw className="w-3 h-3 animate-spin" /> Building…</> : "Open"}
+          </Link>
         )}
-        <p className="text-xs text-gray-600 mt-3">
-          {new Date(project.createdAt).toLocaleDateString()}
-        </p>
-      </Card>
-    </Link>
+        <span className="text-xs text-gray-600 ml-auto">{new Date(project.createdAt).toLocaleDateString()}</span>
+      </div>
+    </Card>
   );
 }
 

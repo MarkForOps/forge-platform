@@ -1,5 +1,6 @@
 import { Router } from "express";
 import * as fs from "fs";
+import * as path from "path";
 import { requireAuth } from "../middleware/auth.middleware";
 import { PipelineService } from "../services/pipeline.service";
 import { runPipelineDirect } from "../services/pipeline.runner";
@@ -95,6 +96,18 @@ router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
   }, 2000);
 
   req.on("close", () => clearInterval(interval));
+});
+
+/** GET /projects/:id/pipeline/thumbnail — serve the DALL-E 3 preview image */
+router.get("/:id/pipeline/thumbnail", requireAuth, async (req, res, next) => {
+  try {
+    const outDir  = path.resolve(process.cwd(), "..", "..", "game-builds");
+    const imgPath = path.join(outDir, `${req.params.id}-thumb.png`);
+    if (!fs.existsSync(imgPath)) return res.status(404).end();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.sendFile(imgPath);
+  } catch (err) { next(err); }
 });
 
 /** GET /projects/:id/pipeline/play — serve the built game HTML file */

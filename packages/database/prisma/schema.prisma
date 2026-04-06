@@ -74,6 +74,7 @@ model Project {
 
   agentLogs       AgentLog[]
   pipelineJobs    PipelineJob[]
+  scoreEntries    ScoreEntry[]
 
   @@index([userId])
   @@index([status])
@@ -183,4 +184,19 @@ model Setting {
   key       String    @id
   value     String
   updatedAt DateTime  @updatedAt
+}
+
+// ─────────────────────────────────────────────
+// SCORE LEADERBOARD
+// ─────────────────────────────────────────────
+
+model ScoreEntry {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  playerName  String   @default("Anonymous")
+  score       Int
+  createdAt   DateTime @default(now())
+
+  @@index([projectId, score(sort: Desc)])
 }
