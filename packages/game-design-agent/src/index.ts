@@ -66,7 +66,7 @@ export async function runGameDesignAgent(
 
   const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const response = await openai.chat.completions.create({
-    model: "gpt-4o",
+    model: "gpt-4.1",
     max_tokens: 8000,
     response_format: { type: "json_object" },
     messages: [{ role: "user", content: prompt }],
@@ -104,7 +104,7 @@ export async function runGameDesignAgent(
 GDD: ${JSON.stringify(gdd.meta)} | ${JSON.stringify(gdd.coreLoop)} | ${JSON.stringify(gdd.artStyle)}`;
 
   const summaryRes = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
+    model: "gpt-4.1-mini",
     max_tokens: 1000,
     messages: [{ role: "user", content: summaryPrompt }],
   });

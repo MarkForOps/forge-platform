@@ -1,40 +1,96 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth.middleware";
 import { PipelineService } from "../services/pipeline.service";
+import { runPipelineDirect } from "../services/pipeline.runner";
+import { prisma } from "../lib/prisma";
 
 const router = Router();
 
 /** POST /projects/:id/pipeline/start — kick off the game creation pipeline */
 router.post("/:id/pipeline/start", requireAuth, async (req, res, next) => {
   try {
-    const jobId = await PipelineService.start(req.userId!, req.params.id);
-    res.json({ jobId, status: "queued" });
+    const project = await prisma.project.findFirst({
+      where: { id: req.params.id, userId: req.userId! },
+    });
+    if (!project) return res.status(404).json({ error: "Project not found" });
+    if (project.status !== "PENDING") {
+      return res.status(409).json({ error: "Pipeline already started" });
+    }
+
+    // Run pipeline directly in-process (fire-and-forget, no Redis needed).
+    // BullMQ/Redis can be added later for production scale.
+    setImmediate(() =>
+      runPipelineDirect(req.params.id, project.description).catch(err => {
+        console.error(`Pipeline failed for project ${req.params.id}:`, err.message);
+      })
+    );
+
+    res.json({ jobId: "direct", status: "running" });
   } catch (err) { next(err); }
 });
 
+const STAGE_NAMES: Record<number, string> = {
+  0: "Starting...", 1: "Game Design", 2: "Asset Generation",
+  3: "Game Engine", 4: "QA & Testing", 5: "Build",
+  6: "Publishing", 7: "Monetization",
+};
+
 /**
- * GET /projects/:id/pipeline/status — SSE stream for real-time pipeline progress.
- * Sends a JSON event every 2 seconds until pipeline is complete or errored.
+ * GET /projects/:id/pipeline/status — SSE stream.
+ * Reads live from DB every 2s. Sends stage, progress, and latest log line.
+ * Works with or without Redis/BullMQ.
  */
 router.get("/:id/pipeline/status", requireAuth, async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
 
-  const send = (data: object) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+  const send = (data: object) => {
+    try { res.write(`data: ${JSON.stringify(data)}\n\n`); } catch {}
+  };
+
+  let lastLogId: string | undefined;
 
   const interval = setInterval(async () => {
     try {
-      const status = await PipelineService.getStatus(req.params.id);
-      send(status);
-      if (status.stage === "complete" || status.stage === "error") {
-        clearInterval(interval);
-        res.end();
-      }
-    } catch {
-      clearInterval(interval);
-      res.end();
-    }
+      const project = await prisma.project.findFirst({
+        where: { id: req.params.id, userId: req.userId! },
+        select: { status: true, currentStage: true },
+      });
+      if (!project) { clearInterval(interval); res.end(); return; }
+
+      // Fetch any new agent log entries since last poll
+      const newLogs = await prisma.agentLog.findMany({
+        where: {
+          projectId: req.params.id,
+          ...(lastLogId ? { id: { gt: lastLogId } } : {}),
+        },
+        orderBy: { createdAt: "asc" },
+        take: 5,
+        select: { id: true, agentName: true, stage: true, output: true, durationMs: true, success: true },
+      });
+      if (newLogs.length > 0) lastLogId = newLogs[newLogs.length - 1].id;
+
+      const isDone = project.status === "READY" || project.status === "FAILED";
+
+      send({
+        stage: isDone ? (project.status === "READY" ? "complete" : "error") : STAGE_NAMES[project.currentStage],
+        currentStage: project.currentStage,
+        totalStages: 7,
+        status: project.status,
+        progress: Math.round((project.currentStage / 7) * 100),
+        logs: newLogs.map(l => ({
+          agentName: l.agentName,
+          stage: l.stage,
+          success: l.success,
+          durationMs: l.durationMs,
+          preview: l.output.slice(0, 200),
+        })),
+      });
+
+      if (isDone) { clearInterval(interval); setTimeout(() => res.end(), 500); }
+    } catch { clearInterval(interval); res.end(); }
   }, 2000);
 
   req.on("close", () => clearInterval(interval));

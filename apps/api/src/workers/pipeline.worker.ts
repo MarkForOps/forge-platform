@@ -83,7 +83,7 @@ async function runAgent(
   const start = Date.now();
   const openai = getOpenAI();
   const response = await openai.chat.completions.create({
-    model: "gpt-4o",
+    model: "gpt-4.1",
     max_tokens: 8000,
     messages: [
       {

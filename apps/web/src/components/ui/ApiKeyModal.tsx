@@ -108,15 +108,19 @@ export function ApiKeyModal({ required = false, onClose }: ApiKeyModalProps) {
           </div>
         )}
 
-        <Input
-          label={configured ? "New API Key (optional)" : "API Key"}
-          type="password"
-          autoComplete="off"
-          placeholder="sk-proj-..."
-          value={apiKey}
-          onChange={e => setApiKey(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && handleSave()}
-        />
+        <form onSubmit={e => { e.preventDefault(); handleSave(); }}>
+          <Input
+            label={configured ? "New API Key (optional)" : "API Key"}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="sk-proj-..."
+            value={apiKey}
+            onChange={e => setApiKey(e.target.value)}
+          />
+          {/* Hidden submit so Enter key works */}
+          <button type="submit" className="hidden" />
+        </form>
 
         <div className="flex gap-3 mt-5">
           {!required && onClose && (
