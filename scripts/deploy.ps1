@@ -23,7 +23,8 @@ foreach ($cmd in @("railway", "vercel", "git")) {
         exit 1
     }
 }
-Write-Host "  ✓ railway, vercel, git found" -ForegroundColor Green
+$hasGH = (Get-Command "gh" -ErrorAction SilentlyContinue) -ne $null
+Write-Host "  ✓ railway, vercel, git found $(if ($hasGH) { '(gh also available)' })" -ForegroundColor Green
 
 # ── 1. Collect env values ──────────────────────────────────────────────────────
 Write-Host ""
@@ -53,9 +54,35 @@ $DB_URL      = Prompt-Val "DATABASE_URL (Neon connection string)"   "DATABASE_UR
 $JWT_SECRET  = Prompt-Val "JWT_SECRET (32+ chars)"                  "JWT_SECRET"   "" $true
 $OPENAI_KEY  = Prompt-Val "OPENAI_API_KEY"                          "OPENAI_API_KEY" "" $true
 $STRIPE_KEY  = Read-Host  "  STRIPE_SECRET_KEY (optional, press Enter to skip)"
-$REGION      = "us-east-2"
 
-# ── 2. Railway login + project setup ──────────────────────────────────────────
+# ── 2. GitHub repo ────────────────────────────────────────────────────────────
+Write-Host ""
+Write-Host "🐙  GitHub" -ForegroundColor Yellow
+$existingRemote = git remote get-url origin 2>&1
+if ($LASTEXITCODE -eq 0 -and $existingRemote -match "github.com") {
+    Write-Host "  ✓ Remote already set: $existingRemote" -ForegroundColor Green
+    $GITHUB_URL = $existingRemote
+} elseif ($hasGH) {
+    Write-Host "  Creating private GitHub repo 'forge-platform' (browser may open)..."
+    gh auth login
+    gh repo create forge-platform --private --source=. --remote=origin --push
+    $GITHUB_URL = (git remote get-url origin)
+    Write-Host "  ✓ Pushed to $GITHUB_URL" -ForegroundColor Green
+} else {
+    Write-Host "  GitHub CLI not found." -ForegroundColor Yellow
+    Write-Host "  Option A: Install it:  winget install GitHub.cli  then rerun this script." -ForegroundColor Gray
+    Write-Host "  Option B: Create repo at https://github.com/new then paste the URL below." -ForegroundColor Gray
+    $GITHUB_URL = Read-Host "  GitHub remote URL (e.g. https://github.com/yourname/forge-platform)"
+    if ($GITHUB_URL) {
+        git remote add origin $GITHUB_URL
+        git push -u origin main
+        Write-Host "  ✓ Pushed to $GITHUB_URL" -ForegroundColor Green
+    } else {
+        Write-Host "  ⚠  Skipping GitHub — Railway will deploy from local files instead." -ForegroundColor Yellow
+    }
+}
+
+# ── 3. Railway login + project setup ──────────────────────────────────────────
 Write-Host ""
 Write-Host "🚂  Railway" -ForegroundColor Yellow
 
