@@ -187,11 +187,29 @@ function AssetsManager({ projectId }: { projectId: string }) {
       <div className="flex items-center gap-2 mb-1">
         <ImageIcon className="w-4 h-4 text-violet-400" />
         <h2 className="text-sm font-semibold text-gray-300">Character & Asset Art</h2>
-        <span className="text-xs text-gray-600 font-normal">(click pose to upload PNG/JPG)</span>
       </div>
-      <p className="text-xs text-gray-500 mb-2">
-        Upload separate images for each character pose. Each slot maps to an entity type in your game — player, enemies, collectibles, props, and scene layers.
-      </p>
+
+      {/* Animation explainer */}
+      <div className="bg-gray-900 border border-gray-800 rounded-xl px-3 py-2.5 mb-1 space-y-2">
+        <p className="text-xs font-semibold text-gray-300">How animation works</p>
+        <div className="space-y-1.5 text-[11px] text-gray-500 leading-relaxed">
+          <div className="flex gap-2">
+            <span className="text-violet-400 font-bold mt-px flex-shrink-0">1 frame</span>
+            <span>The game uses your image as-is. It automatically applies <strong className="text-gray-400">squash & stretch</strong> transforms — idle breathing, a forward lean while running, a tall stretch in the air, and a wide squash on landing. No extra work from you.</span>
+          </div>
+          <div className="flex gap-2">
+            <span className="text-violet-400 font-bold mt-px flex-shrink-0">3 frames</span>
+            <span>Upload <strong className="text-gray-400">idle</strong>, <strong className="text-gray-400">walk</strong>, and <strong className="text-gray-400">jump</strong> as separate PNGs. The game automatically swaps between them based on the player's state. This gives you real pose changes with the squash/stretch still applied on top.</span>
+          </div>
+          <div className="flex gap-2">
+            <span className="text-violet-400 font-bold mt-px flex-shrink-0">7 frames</span>
+            <span>Fill all pose slots (fall, attack, hurt, death) for full expressive coverage.</span>
+          </div>
+        </div>
+        <p className="text-[10px] text-gray-600 border-t border-gray-800 pt-2 mt-1">
+          All images should be PNG with a transparent background. Face your character to the <strong>right</strong> — the engine mirrors it automatically when moving left.
+        </p>
+      </div>
 
       {ENTITY_DEFS.map(ent => {
         const isOpen = expanded === ent.id;
@@ -213,17 +231,30 @@ function AssetsManager({ projectId }: { projectId: string }) {
             </button>
             {isOpen && (
               <div className="p-3 bg-gray-900/30">
+                {ent.id === "player" && (
+                  <div className="mb-2">
+                    <p className="text-[10px] text-violet-400/80 font-semibold uppercase tracking-wide mb-1.5">
+                      Core poses — upload these first
+                    </p>
+                    <div className="grid grid-cols-3 gap-2 mb-3">
+                      {["idle","walk","jump"].map(pose => (
+                        <div key={pose} className="ring-1 ring-violet-500/40 rounded-lg overflow-hidden">
+                          <SpriteSlot projectId={projectId} entity={ent.id} pose={pose}
+                            sprites={sprites} onUploaded={handleUploaded} />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-gray-600 mb-2 uppercase tracking-wide font-semibold">Optional poses</p>
+                  </div>
+                )}
                 <div className="grid grid-cols-4 gap-2">
-                  {ent.poses.map(pose => (
-                    <SpriteSlot key={pose} projectId={projectId} entity={ent.id} pose={pose}
-                      sprites={sprites} onUploaded={handleUploaded} />
+                  {ent.poses
+                    .filter(p => ent.id !== "player" || !["idle","walk","jump"].includes(p))
+                    .map(pose => (
+                      <SpriteSlot key={pose} projectId={projectId} entity={ent.id} pose={pose}
+                        sprites={sprites} onUploaded={handleUploaded} />
                   ))}
                 </div>
-                {ent.id === "player" && (
-                  <p className="mt-2 text-[10px] text-gray-600">
-                    Tip: each pose should be a separate PNG showing that action. The game reads these at runtime.
-                  </p>
-                )}
               </div>
             )}
           </div>

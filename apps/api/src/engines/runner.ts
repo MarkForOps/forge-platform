@@ -207,9 +207,12 @@ class GameScene extends Phaser.Scene {
     if (this.textures.exists('spr_bg'))
       this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
     this._playerSpr = this.textures.exists('spr_player')
-      ? this.add.image(this.playerX + this.playerW / 2, this.playerY + this.playerH / 2, 'spr_player')
-          .setDisplaySize(this.playerW * 2.0, this.playerH * 2.0).setDepth(5)
+      ? this.add.image(this.playerX + this.playerW / 2, this.playerY + this.playerH / 2, 'spr_player').setDepth(5)
       : null;
+    // Squash/stretch state for single-frame sprite animation
+    this._strideT   = 0;   // accumulates time for stride rhythm
+    this._landTimer = 0;   // counts down after landing (ms)
+    this._wasOnGround = true;
     // ────────────────────────────────────────────────────────────────────────
 
     // HUD
@@ -263,8 +266,11 @@ class GameScene extends Phaser.Scene {
     if (this.playerY >= GROUND_Y - this.playerH) {
       this.playerY = GROUND_Y - this.playerH;
       this.playerVY = 0;
+      if (!this.onGround) this._landTimer = 110; // just landed — trigger squash
       this.onGround = true;
     }
+    if (this._landTimer > 0) this._landTimer -= delta;
+    if (this.onGround) this._strideT += delta;
 
     // Scroll obstacles & coins
     for (const o of this.obstacles) o.x -= dx;
@@ -327,12 +333,34 @@ class GameScene extends Phaser.Scene {
 
   drawPlayer() {
     if (this._playerSpr) {
-      // ── Sprite path ────────────────────────────────────────────────────────
-      // Swap to walk texture when running (and it's available)
+      // ── Sprite path: squash/stretch to simulate animation from one frame ───
       const walkKey = 'spr_player_walk';
       const useKey  = (this.onGround && this.textures.exists(walkKey)) ? walkKey : 'spr_player';
       if (this._playerSpr.texture && this._playerSpr.texture.key !== useKey)
         this._playerSpr.setTexture(useKey);
+
+      const baseW = this.playerW * 2.0;
+      const baseH = this.playerH * 2.0;
+      let sx = 1, sy = 1, angle = 0;
+
+      if (this._landTimer > 0) {
+        // Brief squash on landing
+        const t = this._landTimer / 110;
+        sx = 1 + t * 0.22; sy = 1 - t * 0.18;
+      } else if (!this.onGround) {
+        // Airborne: stretch upward + backward lean (player jumping)
+        const rise = Math.max(0, -this.playerVY / Math.abs(JUMP_VEL));
+        sy = 1 + rise * 0.20; sx = 1 - rise * 0.10;
+        angle = -8; // lean back against the jump direction
+      } else {
+        // Running stride: subtle bounce squash at each footfall (~2 strides/s)
+        const phase = Math.abs(Math.sin(this._strideT * 0.007));
+        sx = 1 + phase * 0.04; sy = 1 - phase * 0.06;
+        angle = 5; // constant forward lean while running
+      }
+
+      this._playerSpr.setDisplaySize(baseW * sx, baseH * sy);
+      this._playerSpr.setAngle(angle);
       this._playerSpr.setPosition(this.playerX + this.playerW / 2, this.playerY + this.playerH / 2);
     } else {
       // ── Shape fallback ────────────────────────────────────────────────────

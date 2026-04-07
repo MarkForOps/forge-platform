@@ -325,13 +325,15 @@ class GameScene extends Phaser.Scene {
     this.gfx = this.add.graphics();
 
     // ── Sprite objects (used when custom art is uploaded) ───────────────────
-    // Background sprite (placed at depth -10, below all game objects)
     if (this.textures.exists('spr_bg'))
       this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
-    // Player sprite (positioned each frame in draw(); null = use gfx fallback)
     this._playerSpr = this.textures.exists('spr_player')
       ? this.add.image(0, 0, 'spr_player').setDepth(5)
       : null;
+    // Squash/stretch state — used to simulate animation from a single uploaded frame
+    this._wasAirborne = false;   // previous frame airborne state (for land-squash)
+    this._landTimer   = 0;       // counts down after landing (0 = no squash)
+    this._idleT       = 0;       // running time used for idle breathing
     // ────────────────────────────────────────────────────────────────────────
 
     const totalLevels = (window.FORGE_LEVEL_DATA && window.FORGE_LEVEL_DATA.length) || 1;
@@ -455,7 +457,12 @@ class GameScene extends Phaser.Scene {
     if (left)  { this._facingRight = false; this._walkFrame = (this._walkFrame + delta * 0.008) % 2; }
     if (right) { this._facingRight = true;  this._walkFrame = (this._walkFrame + delta * 0.008) % 2; }
     if (!left && !right) this._walkFrame = 0;
+    const prevAirborne = this._airborne;
     this._airborne = !this.onGround;
+    // Detect landing this frame — trigger a brief squash
+    if (prevAirborne && !this._airborne) this._landTimer = 120; // ms
+    if (this._landTimer > 0) this._landTimer -= delta;
+    this._idleT += delta;
 
     // Move
     this.pVX = left ? -this.WALK_V : right ? this.WALK_V : 0;
@@ -583,16 +590,50 @@ class GameScene extends Phaser.Scene {
     const airborne = this._airborne;
 
     if (this._playerSpr) {
-      // ── Sprite path: position the Phaser image over the player hitbox ────
+      // ── Sprite path: position + squash/stretch the Phaser image ──────────
       const jumpKey = 'spr_player_jump';
       const walkKey = 'spr_player_walk';
-      const useKey  = (airborne && this.textures.exists(jumpKey))              ? jumpKey
-                    : (step === 1 && this.textures.exists(walkKey))            ? walkKey
+      const useKey  = (airborne && this.textures.exists(jumpKey)) ? jumpKey
+                    : (step === 1 && this.textures.exists(walkKey)) ? walkKey
                     : 'spr_player';
       if (this._playerSpr.texture && this._playerSpr.texture.key !== useKey)
         this._playerSpr.setTexture(useKey);
+
+      // Base display dimensions
+      const baseW = this.pW * 2.2;
+      const baseH = this.pH * 2.0;
+
+      // Compute squash/stretch scale and lean angle from current state.
+      // This simulates animation feel from a SINGLE uploaded frame.
+      let sx = 1, sy = 1, angle = 0;
+
+      if (this._landTimer > 0) {
+        // Landing squash: wide + short, then bounce back (eases out over 120 ms)
+        const t = this._landTimer / 120;
+        sx = 1 + t * 0.25;   // up to 25% wider
+        sy = 1 - t * 0.20;   // up to 20% shorter
+      } else if (airborne) {
+        // In the air: stretch tall + slight forward lean
+        const rise = Math.max(0, -this.pVY / 700); // 0 at apex, 1 at full jump
+        sy = 1 + rise * 0.18;
+        sx = 1 - rise * 0.08;
+        angle = fr ? 7 : -7;
+      } else if (step === 1) {
+        // Walk cycle: alternating squash at stride rhythm using _walkFrame
+        const phase = Math.abs(Math.sin(this._walkFrame * Math.PI));
+        sx = 1 - phase * 0.06;
+        sy = 1 + phase * 0.07;
+        angle = fr ? 4 : -4; // slight forward lean
+      } else {
+        // Idle breathing: gentle scale pulse (~1.5 Hz)
+        const breathe = Math.sin(this._idleT * 0.0094) * 0.018;
+        sy = 1 + breathe;
+        sx = 1 - breathe * 0.5;
+      }
+
+      this._playerSpr.setDisplaySize(baseW * sx, baseH * sy);
+      this._playerSpr.setAngle(angle);
       this._playerSpr.setPosition(px + this.pW / 2, py + this.pH / 2);
-      this._playerSpr.setDisplaySize(this.pW * 2.2, this.pH * 2.0);
       this._playerSpr.setFlipX(!fr);
     } else {
       // ── Shape fallback: direction-aware multi-frame character ─────────────
