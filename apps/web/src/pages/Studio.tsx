@@ -764,7 +764,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [titleDraft, setTitleDraft]         = useState("");
   const [editingDesc, setEditingDesc]       = useState(false);
   const [descDraft, setDescDraft]           = useState("");
-  const [rightTab, setRightTab]             = useState<"assets" | "platforms" | "scoring" | "splash" | "store" | "leaderboard">("assets");
+  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard">("assets");
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -945,15 +945,24 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "platforms", "splash", "scoring", "store", "leaderboard"] as const).map(tab => (
+              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard"] as const).map(tab => (
                 <button key={tab} onClick={() => setRightTab(tab as any)}
-                  className={`px-3 py-2 text-xs font-medium capitalize transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
-                  {tab === "assets" ? "🎨 Art" : tab === "platforms" ? "📱 Platforms" : tab === "splash" ? "🎬 Splash" : tab === "scoring" ? "⭐ Scoring" : tab === "store" ? "📸 Store" : "🏆 Leaderboard"}
+                  className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
+                  { tab === "assets"      ? "🎨 Art"
+                  : tab === "levels"      ? "🗺 Levels"
+                  : tab === "pacing"      ? "⚡ Pacing"
+                  : tab === "splash"      ? "🎬 Splash"
+                  : tab === "scoring"     ? "⭐ Scoring"
+                  : tab === "store"       ? "📸 Store"
+                  : tab === "platforms"   ? "📱 Platforms"
+                  :                        "🏆 Leaderboard" }
                 </button>
               ))}
             </div>
 
             {rightTab === "assets"      && <AssetsManager projectId={project.id} />}
+            {rightTab === "levels"      && <LevelsPanel projectId={project.id} />}
+            {rightTab === "pacing"      && <PacingDesigner projectId={project.id} />}
             {rightTab === "platforms"   && (
               <PlatformPreparation
                 platforms={(project as any).targetPlatforms ?? ["web"]}
@@ -974,6 +983,191 @@ function ExistingProjectStudio({ id }: { id: string }) {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+// ── Levels Panel ─────────────────────────────────────────────────────────────
+function LevelsPanel({ projectId }: { projectId: string }) {
+  const [levels, setLevels] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.getLevels(projectId)
+      .then(r => setLevels(r.data ?? []))
+      .catch(() => setLevels([]))
+      .finally(() => setLoading(false));
+  }, [projectId]);
+
+  const editorUrl = `/studio/${projectId}/levels`;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="bg-violet-950/40 border border-violet-800/50 rounded-xl px-4 py-3 flex items-start gap-3">
+        <span className="text-2xl leading-none mt-0.5">🗺</span>
+        <div>
+          <p className="text-sm font-medium text-violet-200">Visual Level Editor</p>
+          <p className="text-xs text-violet-400/70 mt-0.5">
+            Paint tiles, place enemies, set spawn points — changes apply when you rebuild.
+          </p>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 className="w-4 h-4 animate-spin text-gray-600" /></div>
+      ) : levels.length === 0 ? (
+        <div className="text-center py-8 text-gray-600 text-sm">
+          No levels yet — the AI generates them during the build.<br/>
+          <span className="text-gray-700">You can edit them after the build completes.</span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
+            {levels.length} Level{levels.length !== 1 ? "s" : ""}
+          </h3>
+          {levels.slice(0, 8).map((lv: any, i: number) => (
+            <Link
+              key={lv.id}
+              to={`${editorUrl}/${lv.id}`}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-900 hover:bg-gray-800 transition-colors group"
+            >
+              <span className="text-xs font-mono text-gray-600 w-5 text-center">{i + 1}</span>
+              <span className="flex-1 text-sm text-gray-200 group-hover:text-violet-300 transition-colors truncate">
+                {lv.name || `Level ${i + 1}`}
+              </span>
+              <span className="text-xs text-gray-600">{lv.width}×{lv.height}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-gray-700 group-hover:text-violet-400 transition-colors" />
+            </Link>
+          ))}
+          {levels.length > 8 && (
+            <p className="text-xs text-gray-600 text-center">+{levels.length - 8} more</p>
+          )}
+        </div>
+      )}
+
+      <Link to={editorUrl}
+        className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-xl text-sm transition-colors">
+        Open Level Editor →
+      </Link>
+    </div>
+  );
+}
+
+// ── Pacing Designer ───────────────────────────────────────────────────────────
+const PACING_DEFAULTS: Record<string, object> = {
+  runner:    { startSpeed: 280, maxSpeed: 700, speedIncrement: 6,   difficultyRamp: "medium" },
+  platformer:{ gravity: 1600,  jumpForce: 700, walkSpeed: 220,     difficultyRamp: "medium" },
+  "match-3": { startMoves: 40,  minMoves: 15,  movesDecayRate: 25,  difficultyRamp: "medium" },
+  idle:      { costMultiplier: 1.15, prestigeThreshold: 1000000,   tickIntervalMs: 1000 },
+  arcade:    { startSpeed: 200, maxSpeed: 600, spawnRateMs: 2000,   difficultyRamp: "medium" },
+};
+
+const RAMP_OPTIONS = ["gentle", "medium", "steep"] as const;
+
+function Slider({ label, value, min, max, step = 1, unit = "", onChange }: {
+  label: string; value: number; min: number; max: number; step?: number; unit?: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex justify-between text-xs">
+        <span className="text-gray-400">{label}</span>
+        <span className="font-mono text-violet-300">{value}{unit}</span>
+      </div>
+      <input type="range" min={min} max={max} step={step} value={value}
+        onChange={e => onChange(Number(e.target.value))}
+        className="w-full accent-violet-500 cursor-pointer h-1.5 rounded-full bg-gray-700" />
+      <div className="flex justify-between text-[10px] text-gray-700">
+        <span>{min}{unit}</span><span>{max}{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function PacingDesigner({ projectId }: { projectId: string }) {
+  const [cfg, setCfg]       = useState<any>(null);
+  const [genre, setGenre]   = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved,  setSaved]  = useState(false);
+
+  useEffect(() => {
+    api.getPacingConfig(projectId).then(r => {
+      setGenre(r.data.genre ?? "runner");
+      const defaults = PACING_DEFAULTS[r.data.genre ?? "runner"] ?? PACING_DEFAULTS.runner;
+      setCfg({ ...defaults, ...(r.data.pacingConfig ?? {}) });
+    }).catch(() => {});
+  }, [projectId]);
+
+  const set = (key: string, val: any) => setCfg((prev: any) => ({ ...prev, [key]: val }));
+
+  const save = async () => {
+    setSaving(true);
+    try { await api.savePacingConfig(projectId, cfg); setSaved(true); setTimeout(() => setSaved(false), 2000); }
+    finally { setSaving(false); }
+  };
+
+  if (!cfg) return <div className="flex justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-gray-600" /></div>;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="bg-amber-950/30 border border-amber-800/40 rounded-xl px-3 py-2.5 text-xs text-amber-300/80 flex items-start gap-2">
+        <span>⚡</span>
+        <span>These values are injected into your game on the <strong>next rebuild</strong>. Use Retry Build to apply.</span>
+      </div>
+
+      {/* Difficulty Ramp — shown for all genres except idle */}
+      {genre !== "idle" && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-gray-400">Difficulty ramp</span>
+          <div className="flex gap-2">
+            {RAMP_OPTIONS.map(r => (
+              <button key={r} onClick={() => set("difficultyRamp", r)}
+                className={`flex-1 py-1.5 rounded-lg text-xs font-medium capitalize border transition-colors ${cfg.difficultyRamp === r ? "border-violet-500 bg-violet-500/10 text-violet-300" : "border-gray-700 bg-gray-900 text-gray-500 hover:border-gray-600"}`}>
+                {r === "gentle" ? "🌱 Gentle" : r === "medium" ? "⚡ Medium" : "🔥 Steep"}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-gray-600 mt-0.5">
+            {cfg.difficultyRamp === "gentle" ? "Slower ramp — casual audience, young players." :
+             cfg.difficultyRamp === "medium"  ? "Balanced ramp — suits most games." :
+             "Fast ramp — for expert / hardcore audiences."}
+          </p>
+        </div>
+      )}
+
+      {/* Runner & Arcade */}
+      {(genre === "runner" || genre === "arcade") && (<>
+        <Slider label="Start speed (px/s)" value={cfg.startSpeed} min={100} max={400} step={10} unit="px/s" onChange={v => set("startSpeed", v)} />
+        <Slider label="Max speed (px/s)" value={cfg.maxSpeed} min={300} max={1200} step={25} unit="px/s" onChange={v => set("maxSpeed", v)} />
+        <Slider label="Speed increment (/s²)" value={cfg.speedIncrement} min={1} max={20} step={0.5} onChange={v => set("speedIncrement", v)} />
+      </>)}
+
+      {/* Platformer */}
+      {genre === "platformer" && (<>
+        <Slider label="Gravity (px/s²)" value={cfg.gravity} min={400} max={3000} step={50} unit="px/s²" onChange={v => set("gravity", v)} />
+        <Slider label="Jump force (px/s)" value={cfg.jumpForce} min={300} max={1200} step={25} unit="px/s" onChange={v => set("jumpForce", v)} />
+        <Slider label="Walk speed (px/s)" value={cfg.walkSpeed} min={80} max={500} step={10} unit="px/s" onChange={v => set("walkSpeed", v)} />
+      </>)}
+
+      {/* Match-3 */}
+      {genre === "match-3" && (<>
+        <Slider label="Starting moves (level 1)" value={cfg.startMoves} min={15} max={80} step={1} onChange={v => set("startMoves", v)} />
+        <Slider label="Minimum moves (hardest)" value={cfg.minMoves} min={5} max={30} step={1} onChange={v => set("minMoves", v)} />
+        <Slider label="Move reduction per level" value={cfg.movesDecayRate} min={0} max={50} step={1} onChange={v => set("movesDecayRate", v)} />
+      </>)}
+
+      {/* Idle */}
+      {genre === "idle" && (<>
+        <Slider label="Cost multiplier per purchase" value={cfg.costMultiplier} min={1.05} max={2.0} step={0.01} onChange={v => set("costMultiplier", v)} />
+        <Slider label="Prestige threshold (M resources)" value={Math.round(cfg.prestigeThreshold / 1e6)} min={1} max={100} step={1} unit="M" onChange={v => set("prestigeThreshold", v * 1e6)} />
+        <Slider label="Tick interval (ms)" value={cfg.tickIntervalMs} min={250} max={5000} step={250} unit="ms" onChange={v => set("tickIntervalMs", v)} />
+      </>)}
+
+      <button onClick={save} disabled={saving}
+        className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-xl text-sm transition-colors disabled:opacity-50">
+        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <CheckCircle2 className="w-4 h-4 text-green-400" /> : null}
+        {saved ? "Saved!" : saving ? "Saving…" : "Save Pacing Config"}
+      </button>
+    </div>
   );
 }
 

@@ -122,6 +122,33 @@ router.put("/:id/scoring", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** GET /projects/:id/pacing-config — load pacing / difficulty config */
+router.get("/:id/pacing-config", requireAuth, async (req, res, next) => {
+  try {
+    const project = await (prisma.project.findFirst as any)({
+      where: { id: param(req, "id"), userId: req.userId! },
+      select: { pacingConfig: true, genre: true },
+    });
+    if (!project) return res.status(404).json({ error: "Not found" });
+    res.json({ pacingConfig: project.pacingConfig ?? null, genre: project.genre ?? null });
+  } catch (err) { next(err); }
+});
+
+/** PUT /projects/:id/pacing-config — save pacing / difficulty config */
+router.put("/:id/pacing-config", requireAuth, async (req, res, next) => {
+  try {
+    const { pacingConfig } = req.body;
+    if (!pacingConfig) return res.status(400).json({ error: "pacingConfig required" });
+    const owned = await (prisma.project.findFirst as any)({
+      where: { id: param(req, "id"), userId: req.userId! },
+      select: { id: true },
+    });
+    if (!owned) return res.status(404).json({ error: "Not found" });
+    await (prisma.project.update as any)({ where: { id: param(req, "id") }, data: { pacingConfig } });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 /** GET /projects/:id/leaderboard-stats — aggregated score stats for the Studio dashboard */
 router.get("/:id/leaderboard-stats", requireAuth, async (req, res, next) => {
   try {

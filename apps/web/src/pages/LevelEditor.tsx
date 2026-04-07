@@ -6,15 +6,15 @@ import { api } from "../lib/api";
 
 // ── Tile definitions ─────────────────────────────────────────────────────────
 const TILES = [
-  { id: 0, label: "Empty",   color: "transparent", border: "#374151" },
-  { id: 1, label: "Ground",  color: "#15803d",     border: "#166534" },
-  { id: 2, label: "Platform",color: "#7c3aed",     border: "#6d28d9" },
-  { id: 3, label: "Wall",    color: "#374151",     border: "#1f2937" },
-  { id: 4, label: "Hazard",  color: "#dc2626",     border: "#b91c1c" },
-  { id: 5, label: "Coin",    color: "#fbbf24",     border: "#d97706" },
-  { id: 6, label: "Enemy",   color: "#f97316",     border: "#ea580c" },
-  { id: 7, label: "Start",   color: "#22d3ee",     border: "#0891b2" },
-  { id: 8, label: "Goal",    color: "#4ade80",     border: "#16a34a" },
+  { id: 0, label: "Empty",    desc: "Open air — player falls through", color: "transparent", border: "#374151", symbol: ""   },
+  { id: 1, label: "Ground",   desc: "Solid ground — player stands here",color: "#15803d",    border: "#166534", symbol: ""   },
+  { id: 2, label: "Platform", desc: "Floating platform — jump through", color: "#7c3aed",    border: "#6d28d9", symbol: ""   },
+  { id: 3, label: "Wall",     desc: "Solid wall — blocks all movement", color: "#374151",    border: "#1f2937", symbol: ""   },
+  { id: 4, label: "Hazard",   desc: "Kills player on contact",          color: "#dc2626",    border: "#b91c1c", symbol: "☠"  },
+  { id: 5, label: "Coin",     desc: "Collectible — earns points",       color: "#fbbf24",    border: "#d97706", symbol: "●"  },
+  { id: 6, label: "Enemy",    desc: "Enemy spawn point",                color: "#f97316",    border: "#ea580c", symbol: "E"  },
+  { id: 7, label: "Start",    desc: "Player spawn point (one per level)",color: "#22d3ee",   border: "#0891b2", symbol: "S"  },
+  { id: 8, label: "Goal",     desc: "Level exit — completes the level", color: "#4ade80",    border: "#16a34a", symbol: "★"  },
 ] as const;
 
 type TileId = (typeof TILES)[number]["id"];
@@ -38,22 +38,29 @@ export function LevelEditor() {
   const [deleting, setDeleting]       = useState<string | null>(null); // levelId awaiting confirm
   const [resizeW, setResizeW]         = useState<string>("");
   const [showResize, setShowResize]   = useState(false);
+  const [hoverTile, setHoverTile]     = useState<{ x: number; y: number; tile: typeof TILES[number] } | null>(null);
+  const [artUrls, setArtUrls]         = useState<{ char?: string; bg?: string; enemy?: string }>({});
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Load level list
+  // Load level list + project art for the art preview strip
   useEffect(() => {
     if (!projectId) return;
     api.getLevels(projectId).then(r => {
       setLevels(r.data);
-      if (r.data.length > 0) loadLevel(r.data[0].id);
+      const target = routeLevelId ?? (r.data.length > 0 ? r.data[0].id : null);
+      if (target) loadLevel(target);
     });
+    api.getProject(projectId).then(r => {
+      const ca = (r.data as any).customAssets ?? {};
+      setArtUrls({ char: ca.charUrl, bg: ca.bgUrl, enemy: ca.propUrl });
+    }).catch(() => {});
   }, [projectId]);
 
   const loadLevel = (id: string) => {
     api.getLevel(projectId!, id).then(r => { setLevel(r.data); setHistory([]); });
   };
 
-  // Draw canvas whenever level changes
+  // Draw canvas whenever level changes — includes symbol overlays for key tiles
   useEffect(() => {
     if (!level || !canvasRef.current) return;
     const canvas = canvasRef.current;
@@ -61,6 +68,9 @@ export function LevelEditor() {
     canvas.height = level.height * TS;
     const ctx = canvas.getContext("2d")!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = `bold ${Math.floor(TS * 0.55)}px sans-serif`;
+    ctx.textAlign    = "center";
+    ctx.textBaseline = "middle";
     for (let r = 0; r < level.height; r++) {
       for (let c = 0; c < level.width; c++) {
         const tid = level.tiles[r]?.[c] ?? 0;
@@ -68,15 +78,34 @@ export function LevelEditor() {
         ctx.fillStyle = t.color === "transparent" ? "#0f172a" : t.color;
         ctx.fillRect(c * TS, r * TS, TS - 1, TS - 1);
         if (tid === 0) { ctx.strokeStyle = "#1e293b"; ctx.strokeRect(c * TS, r * TS, TS - 1, TS - 1); }
+        // Symbol overlay — makes key tiles readable without consulting the palette
+        if (t.symbol) {
+          ctx.fillStyle = "rgba(0,0,0,0.55)";
+          ctx.fillText(t.symbol, c * TS + (TS - 1) / 2, r * TS + (TS - 1) / 2);
+        }
       }
     }
   }, [level]);
 
-  const paint = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!level || !painting) return;
+  const getTileAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    const col  = Math.floor((e.clientX - rect.left) / TS);
-    const row  = Math.floor((e.clientY - rect.top)  / TS);
+    return {
+      col: Math.floor((e.clientX - rect.left) / TS),
+      row: Math.floor((e.clientY - rect.top)  / TS),
+    };
+  };
+
+  const paint = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!level) return;
+    const { col, row } = getTileAt(e);
+    // Update hover tooltip regardless of painting state
+    if (row >= 0 && row < level.height && col >= 0 && col < level.width) {
+      const tid = level.tiles[row]?.[col] ?? 0;
+      setHoverTile({ x: e.clientX, y: e.clientY, tile: TILES.find(t => t.id === tid) ?? TILES[0] });
+    } else {
+      setHoverTile(null);
+    }
+    if (!painting) return;
     if (row < 0 || row >= level.height || col < 0 || col >= level.width) return;
     if (level.tiles[row][col] === activeTile) return;
     const next = level.tiles.map(r => [...r]);
@@ -242,14 +271,54 @@ export function LevelEditor() {
                 </div>
               ))}
             </div>
+            {/* Art reference strip — connects tile abstractions to actual game art */}
+            {(artUrls.char || artUrls.bg || artUrls.enemy) && (
+              <div className="p-3 border-b border-gray-800">
+                <span className="text-xs font-semibold text-gray-500 uppercase block mb-2">Your Art</span>
+                <div className="flex flex-col gap-1.5">
+                  {artUrls.char && (
+                    <div className="flex items-center gap-2">
+                      <img src={artUrls.char} alt="Character (Start tile)" className="w-8 h-8 object-contain rounded bg-gray-800 border border-gray-700 flex-shrink-0" />
+                      <div className="text-[10px] text-gray-500 leading-tight">
+                        <div className="text-gray-300">Character</div>
+                        <div>Spawns at <span className="text-cyan-400 font-mono">S</span> tiles</div>
+                      </div>
+                    </div>
+                  )}
+                  {artUrls.enemy && (
+                    <div className="flex items-center gap-2">
+                      <img src={artUrls.enemy} alt="Enemy (E tile)" className="w-8 h-8 object-contain rounded bg-gray-800 border border-gray-700 flex-shrink-0" />
+                      <div className="text-[10px] text-gray-500 leading-tight">
+                        <div className="text-gray-300">Enemy</div>
+                        <div>Spawns at <span className="text-orange-400 font-mono">E</span> tiles</div>
+                      </div>
+                    </div>
+                  )}
+                  {artUrls.bg && (
+                    <div className="flex items-center gap-2">
+                      <img src={artUrls.bg} alt="Background" className="w-8 h-8 object-cover rounded bg-gray-800 border border-gray-700 flex-shrink-0" />
+                      <div className="text-[10px] text-gray-500 leading-tight">
+                        <div className="text-gray-300">Background</div>
+                        <div>Fills empty sky</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Tile palette */}
             <div className="p-3">
               <span className="text-xs font-semibold text-gray-500 uppercase block mb-2">Tiles</span>
               <div className="space-y-1">
                 {TILES.map(t => (
                   <button key={t.id} onClick={() => setActive(t.id as TileId)}
+                    title={t.desc}
                     className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${activeTile === t.id ? "bg-violet-600/20 text-violet-300 ring-1 ring-violet-500" : "text-gray-400 hover:bg-gray-800"}`}>
-                    <span className="w-4 h-4 rounded flex-shrink-0 border" style={{ background: t.color === "transparent" ? "#0f172a" : t.color, borderColor: t.border }} />
+                    <span className="w-4 h-4 rounded flex-shrink-0 border flex items-center justify-center text-[8px] font-bold text-black/60"
+                      style={{ background: t.color === "transparent" ? "#0f172a" : t.color, borderColor: t.border }}>
+                      {t.symbol}
+                    </span>
                     {t.label}
                   </button>
                 ))}
@@ -284,13 +353,22 @@ export function LevelEditor() {
                 )}
               </div>
             )}
-            <div className="flex-1 overflow-auto bg-gray-950 p-4">
+            <div className="flex-1 overflow-auto bg-gray-950 p-4 relative">
+              {/* Hover tooltip */}
+              {hoverTile && (
+                <div className="fixed z-50 pointer-events-none px-2 py-1 rounded-lg bg-gray-800 border border-gray-700 text-xs text-gray-200 shadow-lg"
+                  style={{ left: hoverTile.x + 14, top: hoverTile.y + 14 }}>
+                  <span className="font-semibold">{hoverTile.tile.label}</span>
+                  {hoverTile.tile.symbol && <span className="ml-1.5 font-mono text-gray-400">{hoverTile.tile.symbol}</span>}
+                  <div className="text-gray-500 text-[10px]">{hoverTile.tile.desc}</div>
+                </div>
+              )}
               {level ? (
                 <canvas ref={canvasRef} className="cursor-crosshair border border-gray-800 rounded-lg"
                   onMouseDown={e => { pushHistory(); startPaint(e); }}
                   onMouseMove={paint}
                   onMouseUp={() => setPainting(false)}
-                  onMouseLeave={() => setPainting(false)} />
+                  onMouseLeave={() => { setPainting(false); setHoverTile(null); }} />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-gray-600">
                   <span className="text-sm">No level loaded</span>

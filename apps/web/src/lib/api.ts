@@ -54,6 +54,12 @@ export const api = {
   getEarnings:            () => client.get("/billing/earnings"),
   requestPayout:          () => client.post("/billing/payout"),
 
+  // Pacing / difficulty config
+  getPacingConfig: (projectId: string) =>
+    client.get(`/projects/${projectId}/pacing-config`),
+  savePacingConfig: (projectId: string, pacingConfig: object) =>
+    client.put(`/projects/${projectId}/pacing-config`, { pacingConfig }),
+
   // Leaderboard stats (Studio dashboard)
   getLeaderboardStats: (projectId: string) =>
     client.get(`/projects/${projectId}/leaderboard-stats`),
