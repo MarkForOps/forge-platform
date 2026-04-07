@@ -122,6 +122,45 @@ router.put("/:id/scoring", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** GET /projects/:id/leaderboard-stats — aggregated score stats for the Studio dashboard */
+router.get("/:id/leaderboard-stats", requireAuth, async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    // Ownership check
+    const project = await prisma.project.findFirst({ where: { id, userId: req.userId! }, select: { id: true } });
+    if (!project) return res.status(404).json({ error: "Not found" });
+
+    const ACTIVATION_THRESHOLD = 50;
+
+    const [entries, uniqueCount] = await Promise.all([
+      prisma.scoreEntry.findMany({
+        where: { projectId: id },
+        orderBy: { score: "desc" },
+        take: 10,
+        select: { playerName: true, score: true, createdAt: true },
+      }),
+      // Count distinct playerNames as a proxy for unique players
+      prisma.scoreEntry.groupBy({
+        by: ["playerName"],
+        where: { projectId: id },
+      }).then(g => g.length),
+    ]);
+
+    const totalEntries = await prisma.scoreEntry.count({ where: { projectId: id } });
+    const topScore     = entries[0]?.score ?? 0;
+    const isActive     = uniqueCount >= ACTIVATION_THRESHOLD;
+
+    res.json({
+      uniquePlayers: uniqueCount,
+      totalEntries,
+      topScore,
+      activationThreshold: ACTIVATION_THRESHOLD,
+      isActive,
+      board: entries.map((e, i) => ({ rank: i + 1, playerName: e.playerName, score: e.score, createdAt: e.createdAt })),
+    });
+  } catch (err) { next(err); }
+});
+
 function defaultScoringConfig() {
   return {
     collectiblePoints: { coin: 10, gem: 25, star: 50 },

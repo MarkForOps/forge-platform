@@ -54,6 +54,13 @@ export const api = {
   getEarnings:            () => client.get("/billing/earnings"),
   requestPayout:          () => client.post("/billing/payout"),
 
+  // Leaderboard stats (Studio dashboard)
+  getLeaderboardStats: (projectId: string) =>
+    client.get(`/projects/${projectId}/leaderboard-stats`),
+  // Public leaderboard (top-10, used by games via /scores/:id)
+  getPublicScores: (projectId: string) =>
+    client.get(`/scores/${projectId}`),
+
   // Scoring config
   getScoringConfig: (projectId: string) => client.get(`/projects/${projectId}/scoring`),
   saveScoringConfig: (projectId: string, scoringConfig: object) =>

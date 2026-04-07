@@ -764,7 +764,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [titleDraft, setTitleDraft]         = useState("");
   const [editingDesc, setEditingDesc]       = useState(false);
   const [descDraft, setDescDraft]           = useState("");
-  const [rightTab, setRightTab]             = useState<"assets" | "platforms" | "scoring" | "splash">("assets");
+  const [rightTab, setRightTab]             = useState<"assets" | "platforms" | "scoring" | "splash" | "store" | "leaderboard">("assets");
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -945,24 +945,25 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "platforms", "splash", "scoring", "store"] as const).map(tab => (
+              {(["assets", "platforms", "splash", "scoring", "store", "leaderboard"] as const).map(tab => (
                 <button key={tab} onClick={() => setRightTab(tab as any)}
                   className={`px-3 py-2 text-xs font-medium capitalize transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
-                  {tab === "assets" ? "🎨 Art Assets" : tab === "platforms" ? "📱 Platforms" : tab === "splash" ? "🎬 Splash" : tab === "scoring" ? "⭐ Scoring" : "📸 Store"}
+                  {tab === "assets" ? "🎨 Art" : tab === "platforms" ? "📱 Platforms" : tab === "splash" ? "🎬 Splash" : tab === "scoring" ? "⭐ Scoring" : tab === "store" ? "📸 Store" : "🏆 Leaderboard"}
                 </button>
               ))}
             </div>
 
-            {rightTab === "assets"    && <AssetsManager projectId={project.id} />}
-            {rightTab === "platforms" && (
+            {rightTab === "assets"      && <AssetsManager projectId={project.id} />}
+            {rightTab === "platforms"   && (
               <PlatformPreparation
                 platforms={(project as any).targetPlatforms ?? ["web"]}
                 projectId={project.id}
               />
             )}
-            {rightTab === "splash"    && <SplashEditor projectId={project.id} gameTitle={project.title} />}
-            {rightTab === "scoring"   && <ScoringDesigner projectId={project.id} />}
-            {rightTab === "store"     && <StoreAssets projectId={project.id} />}
+            {rightTab === "splash"      && <SplashEditor projectId={project.id} gameTitle={project.title} />}
+            {rightTab === "scoring"     && <ScoringDesigner projectId={project.id} />}
+            {rightTab === "store"       && <StoreAssets projectId={project.id} />}
+            {rightTab === "leaderboard" && <LeaderboardPanel projectId={project.id} />}
 
             {isBuilding && (
               <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm border-t border-gray-800 pt-4">
@@ -973,6 +974,92 @@ function ExistingProjectStudio({ id }: { id: string }) {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+// ── Leaderboard Panel ────────────────────────────────────────────────────────
+function LeaderboardPanel({ projectId }: { projectId: string }) {
+  const [stats, setStats]     = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState<string | null>(null);
+
+  const load = () => {
+    setLoading(true); setError(null);
+    api.getLeaderboardStats(projectId)
+      .then(r => setStats(r.data))
+      .catch(() => setError("Failed to load leaderboard"))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, [projectId]);
+
+  if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-gray-600" /></div>;
+  if (error)   return <div className="text-red-400 text-sm py-6 text-center">{error}</div>;
+  if (!stats)  return null;
+
+  const { uniquePlayers, totalEntries, topScore, activationThreshold, isActive, board } = stats;
+  const progress = Math.min(100, Math.round((uniquePlayers / activationThreshold) * 100));
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Status badge */}
+      {isActive ? (
+        <div className="bg-green-950 border border-green-800 rounded-xl px-3 py-2 text-xs text-green-300 flex items-center gap-2">
+          <CheckCircle2 className="w-3.5 h-3.5" /> Leaderboard active — {uniquePlayers} players on the board
+        </div>
+      ) : (
+        <div className="bg-gray-900 border border-gray-800 rounded-xl px-3 py-3 space-y-2">
+          <div className="flex justify-between text-xs text-gray-400">
+            <span>Activates at {activationThreshold} players</span>
+            <span className="font-mono">{uniquePlayers} / {activationThreshold}</span>
+          </div>
+          <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+            <div className="h-full bg-orange-500 rounded-full transition-all" style={{ width: `${progress}%` }} />
+          </div>
+          <p className="text-xs text-gray-600">
+            Leaderboard stays hidden until enough players have played — prevents an empty list from feeling dead.
+          </p>
+        </div>
+      )}
+
+      {/* Stats row */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: "Unique players", value: uniquePlayers.toLocaleString() },
+          { label: "Total entries",  value: totalEntries.toLocaleString() },
+          { label: "Top score",      value: topScore.toLocaleString() },
+        ].map(s => (
+          <div key={s.label} className="bg-gray-900 rounded-xl p-3 text-center">
+            <div className="text-lg font-bold text-gray-100">{s.value}</div>
+            <div className="text-xs text-gray-500 mt-0.5">{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Top-10 table */}
+      {board.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Top Players</h3>
+          {board.map((e: any) => (
+            <div key={e.rank} className="flex items-center justify-between px-3 py-2 rounded-lg bg-gray-900 hover:bg-gray-800 transition-colors">
+              <span className={`w-6 text-xs font-bold ${e.rank <= 3 ? ["text-yellow-400","text-gray-300","text-orange-400"][e.rank-1] : "text-gray-600"}`}>
+                #{e.rank}
+              </span>
+              <span className="flex-1 text-sm text-gray-200 truncate mx-2">{e.playerName}</span>
+              <span className="text-sm font-mono text-violet-300">{e.score.toLocaleString()}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-8 text-gray-600 text-sm">
+          No scores yet — share your game to get players on the board!
+        </div>
+      )}
+
+      <button onClick={load} className="flex items-center justify-center gap-1.5 text-xs text-gray-600 hover:text-gray-400 transition-colors">
+        <RefreshCw className="w-3 h-3" /> Refresh
+      </button>
+    </div>
   );
 }
 
