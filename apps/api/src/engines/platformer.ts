@@ -307,6 +307,8 @@ class GameScene extends Phaser.Scene {
     this.enemies = [];
     this.platforms = [];
     this.goal   = null;
+    this.bossCount = 0;        // number of boss entities at level start
+    this._bossDefeated = false; // true once all bosses are dead → prevent re-trigger
 
     // Physics constants
     this.GRAV    = 1600;
@@ -348,8 +350,27 @@ class GameScene extends Phaser.Scene {
   nextLevel() {
     const nextIdx = this._levelIndex + 1;
     const hasMore = window.FORGE_LEVEL_DATA && nextIdx < window.FORGE_LEVEL_DATA.length;
-    if (hasMore) {
-      // Brief interstitial showing "Level X complete!"
+
+    // ── Cinematic check ───────────────────────────────────────────────────────
+    // 1. Per-level URL set in the Studio Levels tab
+    const currentLevelData = window.FORGE_LEVEL_DATA?.[this._levelIndex];
+    let cinematicUrl = currentLevelData?.cinematicUrl || null;
+    // 2. Interval-based fallback from pacing config
+    if (!cinematicUrl && window.FORGE_PACING_CONFIG) {
+      const { cinematicInterval, defaultCinematicUrl } = window.FORGE_PACING_CONFIG;
+      if (cinematicInterval > 0 && defaultCinematicUrl &&
+          (this._levelIndex + 1) % cinematicInterval === 0) {
+        cinematicUrl = defaultCinematicUrl;
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+
+    if (cinematicUrl) {
+      this.scene.start('Cinematic', {
+        videoUrl: cinematicUrl, levelIndex: this._levelIndex,
+        nextIdx: hasMore ? nextIdx : -1, score: this.score, lives: this.lives,
+      });
+    } else if (hasMore) {
       this.scene.start('LevelComplete', { levelIndex: this._levelIndex, nextIdx, score: this.score, lives: this.lives });
     } else {
       this.scene.start('Win', { score: this.score });
@@ -384,13 +405,23 @@ class GameScene extends Phaser.Scene {
     for (const ent of entities) {
       const ex = ent.col * tileSize * scaleX;
       const ey = ent.row * tileSize * scaleY;
-      if (ent.type === 'enemy')  this.enemies.push({ x: ex, y: ey, vx: 60, dir: 1 });
+      if (ent.type === 'enemy') {
+        this.enemies.push({ x: ex, y: ey, vx: 60, dir: 1, w: 36, h: 40,
+          px: Math.max(0, ex - 20), pw: 180, isBoss: false, hp: 1, maxHp: 1 });
+      }
+      if (ent.type === 'boss') {
+        // Boss: bigger, slower, needs 3 stomps to kill
+        this.enemies.push({ x: ex, y: ey, vx: 40, dir: 1, w: 64, h: 72,
+          px: Math.max(0, ex - 60), pw: 280, isBoss: true, hp: 3, maxHp: 3 });
+      }
       if (ent.type === 'acorn' || ent.type === 'gem') this.coins.push({ x: ex, y: ey, r: 8 });
       if (ent.type === 'checkpoint') { /* handled via tiles */ }
       if (ent.type === 'player') { this.pX = ex; this.pY = ey; playerSet = true; }
     }
+    // Track how many bosses are in this level (for win condition)
+    this.bossCount = this.enemies.filter(e => e.isBoss).length;
     if (!playerSet) { this.pX = 60; this.pY = H - 120; }
-    // Ensure a goal exists
+    // Ensure a goal exists (used for non-boss levels)
     if (!this.goal) this.goal = { x: this.WORLD_W - 60, y: H - 100, w: 40, h: 60 };
   }
 
@@ -495,24 +526,42 @@ class GameScene extends Phaser.Scene {
         c.collected = true; this.score += 10; window.ForgeAudio && window.ForgeAudio.sfx('coin');
       }
 
-    // Enemies patrol
+    // Enemies patrol + stomp detection
     for (const e of this.enemies) {
       e.x += e.vx * dt;
       if (e.x < e.px || e.x + e.w > e.px + e.pw) e.vx *= -1;
-      // Stomp detection
-      const stomped = this.pX + this.pW > e.x && this.pX < e.x + e.w &&
-                      this.pY + this.pH > e.y && this.pY + this.pH < e.y + e.h / 2 && this.pVY > 0;
-      if (stomped) { e.dead = true; this.score += 50; this.pVY = -500; }
-      else if (!e.dead && this.pX + this.pW - 6 > e.x && this.pX + 6 < e.x + e.w &&
-               this.pY + this.pH - 4 > e.y && this.pY < e.y + e.h) {
+      const ew = e.w || 36, eh = e.h || 40;
+      const stomped = this.pX + this.pW > e.x && this.pX < e.x + ew &&
+                      this.pY + this.pH > e.y && this.pY + this.pH < e.y + eh / 2 && this.pVY > 0;
+      if (stomped) {
+        if (e.isBoss) {
+          // Boss takes multiple stomps
+          e.hp = (e.hp || 1) - 1;
+          this.pVY = -500;
+          if (e.hp <= 0) { e.dead = true; this.score += 500; window.ForgeAudio && window.ForgeAudio.sfx('coin'); }
+          else { this.score += 100; } // partial hit bonus
+        } else {
+          e.dead = true; this.score += 50; this.pVY = -500;
+        }
+      } else if (!e.dead && this.pX + this.pW - 6 > e.x && this.pX + 6 < e.x + ew &&
+                 this.pY + this.pH - 4 > e.y && this.pY < e.y + eh) {
         this.loseLife(); return;
       }
     }
     this.enemies = this.enemies.filter(e => !e.dead);
 
-    // Goal — advance to next level or show Win screen
+    // Boss-level completion: all bosses defeated
+    if (this.bossCount > 0 && !this._bossDefeated && !this.enemies.some(e => e.isBoss)) {
+      this._bossDefeated = true;
+      this.nextLevel();
+      return;
+    }
+
+    // Goal — advance to next level (only in non-boss levels)
     const g = this.goal;
-    if (g && this.pX + this.pW > g.x && this.pX < g.x + g.w && this.pY + this.pH > g.y && this.pY < g.y + g.h)
+    if (this.bossCount === 0 && g &&
+        this.pX + this.pW > g.x && this.pX < g.x + g.w &&
+        this.pY + this.pH > g.y && this.pY < g.y + g.h)
       this.nextLevel();
 
     // Camera follows player
@@ -561,18 +610,45 @@ class GameScene extends Phaser.Scene {
 
     // Enemies — use uploaded sprite when available, otherwise coloured rect
     const hasSprEnemy = this.textures.exists('spr_enemy');
+    const hasSprBoss  = this.textures.exists('spr_boss');
     for (const e of this.enemies) {
-      if (hasSprEnemy) {
-        // Lazy-create per-enemy image objects; cache them on the enemy object
-        if (!e._img) {
-          e._img = this.add.image(0, 0, 'spr_enemy').setDepth(4);
-          e._img.setDisplaySize(e.w * 2.0, e.h * 2.0);
+      const ew = e.w || 36, eh = e.h || 40;
+      if (e.isBoss) {
+        // ── Boss ──────────────────────────────────────────────────────────────
+        if (hasSprBoss) {
+          if (!e._img) { e._img = this.add.image(0, 0, 'spr_boss').setDepth(4); e._img.setDisplaySize(ew * 2.0, eh * 2.0); }
+          e._img.setPosition(e.x - cx + ew / 2, e.y + eh / 2);
+          e._img.setFlipX(e.vx < 0);
+        } else if (hasSprEnemy) {
+          if (!e._img) { e._img = this.add.image(0, 0, 'spr_enemy').setDepth(4); e._img.setDisplaySize(ew * 2.0, eh * 2.0); }
+          e._img.setPosition(e.x - cx + ew / 2, e.y + eh / 2);
+          e._img.setFlipX(e.vx < 0);
+        } else {
+          // Shape: dark-red body with skull circle
+          this.gfx.fillStyle(0x8b0000);
+          this.gfx.fillRect(e.x - cx, e.y, ew, eh);
+          this.gfx.fillStyle(0xff4444);
+          this.gfx.fillCircle(e.x - cx + ew / 2, e.y + eh * 0.3, ew * 0.22);
+          this.gfx.fillStyle(0x111111);
+          // Eyes
+          this.gfx.fillCircle(e.x - cx + ew * 0.35, e.y + eh * 0.28, ew * 0.07);
+          this.gfx.fillCircle(e.x - cx + ew * 0.65, e.y + eh * 0.28, ew * 0.07);
         }
-        e._img.setPosition(e.x - cx + e.w / 2, e.y + e.h / 2);
-        e._img.setFlipX(e.vx < 0);
+        // Boss HP bar (above the boss, in world space)
+        const barW = ew, barH = 7, bx = e.x - cx, by = e.y - 14;
+        this.gfx.fillStyle(0x550000); this.gfx.fillRect(bx, by, barW, barH);
+        this.gfx.fillStyle(0xff3333);
+        this.gfx.fillRect(bx, by, barW * Math.max(0, (e.hp || 0) / (e.maxHp || 1)), barH);
       } else {
-        this.gfx.fillStyle(hexN(CLR_ENEMY));
-        this.gfx.fillRect(e.x - cx, e.y, e.w, e.h);
+        // ── Regular enemy ─────────────────────────────────────────────────────
+        if (hasSprEnemy) {
+          if (!e._img) { e._img = this.add.image(0, 0, 'spr_enemy').setDepth(4); e._img.setDisplaySize(ew * 2.0, eh * 2.0); }
+          e._img.setPosition(e.x - cx + ew / 2, e.y + eh / 2);
+          e._img.setFlipX(e.vx < 0);
+        } else {
+          this.gfx.fillStyle(hexN(CLR_ENEMY));
+          this.gfx.fillRect(e.x - cx, e.y, ew, eh);
+        }
       }
     }
 
@@ -796,6 +872,75 @@ class WinScene extends Phaser.Scene {
   }
 }
 
+// ── CINEMATIC SCENE — plays a video URL between levels ────────────────────────
+class CinematicScene extends Phaser.Scene {
+  constructor() { super('Cinematic'); }
+
+  init(d) {
+    this._url     = d.videoUrl;
+    this._nextIdx = d.nextIdx ?? -1; // -1 → go to Win after cinematic
+    this._score   = d.score   ?? 0;
+    this._lives   = d.lives   ?? 3;
+    this._lvIdx   = d.levelIndex ?? 0;
+    this._done    = false;
+  }
+
+  create() {
+    this.cameras.main.setBackgroundColor(0x000000);
+
+    // Create an HTML5 <video> element layered over the canvas
+    this._vid = document.createElement('video');
+    this._vid.src  = this._url;
+    this._vid.autoplay   = true;
+    this._vid.playsInline = true;
+    this._vid.controls   = false;
+    Object.assign(this._vid.style, {
+      position: 'fixed', top: '0', left: '0',
+      width: '100%', height: '100%',
+      zIndex: '9998', background: '#000',
+      objectFit: 'contain',
+    });
+    document.body.appendChild(this._vid);
+    this._vid.play().catch(() => this._end()); // auto-play blocked → skip
+    this._vid.addEventListener('ended', () => this._end());
+    this._vid.addEventListener('error', () => this._end());
+
+    // Skip prompt (shown immediately)
+    this.add.text(W - 16, H - 36, '▶ Skip', {
+      fontSize: '18px', color: '#ffffff',
+      backgroundColor: '#00000099', padding: { x: 10, y: 6 },
+    }).setOrigin(1, 1).setScrollFactor(0).setDepth(100)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this._end());
+
+    this.input.keyboard.on('keydown-ESC',   () => this._end());
+    this.input.keyboard.on('keydown-SPACE', () => this._end());
+  }
+
+  _end() {
+    if (this._done) return;
+    this._done = true;
+    this._cleanupVideo();
+    if (this._nextIdx < 0) {
+      this.scene.start('Win', { score: this._score });
+    } else {
+      this.scene.start('LevelComplete', {
+        levelIndex: this._lvIdx, nextIdx: this._nextIdx,
+        score: this._score, lives: this._lives,
+      });
+    }
+  }
+
+  _cleanupVideo() {
+    if (this._vid) {
+      try { this._vid.pause(); document.body.removeChild(this._vid); } catch {}
+      this._vid = null;
+    }
+  }
+
+  shutdown() { this._cleanupVideo(); }
+}
+
 // ── GAME OVER ─────────────────────────────────────────────────────────────────
 class GameOverScene extends Phaser.Scene {
   constructor() { super('GameOver'); }
@@ -814,7 +959,7 @@ new Phaser.Game({
   width:  window.FORGE_VIRTUAL_W || W,
   height: window.FORGE_VIRTUAL_H || H,
   backgroundColor: CLR_BG,
-  scene: [ColdOpenScene, MenuScene, GameScene, LevelCompleteScene, WinScene, GameOverScene],
+  scene: [ColdOpenScene, MenuScene, GameScene, CinematicScene, LevelCompleteScene, WinScene, GameOverScene],
   scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.CENTER_BOTH },
 });
 `.trim();

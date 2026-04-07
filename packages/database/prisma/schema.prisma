@@ -228,6 +228,8 @@ model Level {
   tileSize    Int      @default(32)
   tiles       Json     // 2D array of tile IDs
   entities    Json     @default("[]") // [{type, x, y, props}]
+  levelType   String   @default("normal")  // "normal" | "boss"
+  cinematicUrl String?                     // Video URL (mp4/webm) played after beating this level
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

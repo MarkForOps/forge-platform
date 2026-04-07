@@ -15,7 +15,7 @@ router.get("/", requireAuth, async (req, res, next) => {
   try {
     const levels = await (prisma.level.findMany as any)({
       where: { projectId: param(req, "projectId") },
-      select: { id: true, name: true, width: true, height: true, sortOrder: true, createdAt: true },
+      select: { id: true, name: true, width: true, height: true, sortOrder: true, levelType: true, cinematicUrl: true, createdAt: true },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
     res.json(levels);
@@ -65,13 +65,20 @@ router.get("/:levelId", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-/** PUT /projects/:projectId/levels/:levelId — save tiles + entities */
+/** PUT /projects/:projectId/levels/:levelId — save tiles + entities + level config */
 router.put("/:levelId", requireAuth, async (req, res, next) => {
   try {
-    const { tiles, entities, name } = req.body;
+    const { tiles, entities, name, levelType, cinematicUrl } = req.body;
     const level = await prisma.level.update({
       where: { id: param(req, "levelId") },
-      data: { ...(tiles && { tiles }), ...(entities && { entities }), ...(name && { name }) },
+      data: {
+        ...(tiles       && { tiles }),
+        ...(entities    && { entities }),
+        ...(name        && { name }),
+        ...(levelType   !== undefined && { levelType }),
+        // cinematicUrl can be set to null (to remove) or a URL string
+        ...(cinematicUrl !== undefined && { cinematicUrl: cinematicUrl || null }),
+      },
     });
     res.json(level);
   } catch (err) { next(err); }

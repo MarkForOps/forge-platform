@@ -159,6 +159,8 @@ export const api = {
     client.patch(`/projects/${projectId}/levels/reorder`, { order }),
   aiEditLevel:  (projectId: string, levelId: string, instruction: string) =>
     client.post(`/projects/${projectId}/levels/${levelId}/ai-edit`, { instruction }),
+  saveLevelConfig: (projectId: string, levelId: string, cfg: { levelType?: string; cinematicUrl?: string | null }) =>
+    client.put(`/projects/${projectId}/levels/${levelId}`, cfg),
 
   // Splash config
   getSplashConfig: (projectId: string) => client.get(`/projects/${projectId}/pipeline/splash-config`),

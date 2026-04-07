@@ -1019,15 +1019,42 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
 // ── Levels Panel ─────────────────────────────────────────────────────────────
 function LevelsPanel({ projectId }: { projectId: string }) {
-  const [levels, setLevels] = useState<any[]>([]);
+  const [levels, setLevels]   = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [drafts, setDrafts]   = useState<Record<string, { levelType: string; cinematicUrl: string }>>({});
+  const [saving, setSaving]   = useState<string | null>(null);
 
   useEffect(() => {
     api.getLevels(projectId)
-      .then(r => setLevels(r.data ?? []))
+      .then(r => {
+        const lvs = r.data ?? [];
+        setLevels(lvs);
+        // Initialise draft state from server values
+        const init: Record<string, { levelType: string; cinematicUrl: string }> = {};
+        for (const lv of lvs) init[lv.id] = { levelType: lv.levelType ?? "normal", cinematicUrl: lv.cinematicUrl ?? "" };
+        setDrafts(init);
+      })
       .catch(() => setLevels([]))
       .finally(() => setLoading(false));
   }, [projectId]);
+
+  const toggleExpand = (id: string) => setExpanded(prev => prev === id ? null : id);
+  const setDraft = (id: string, key: string, val: string) =>
+    setDrafts(prev => ({ ...prev, [id]: { ...(prev[id] ?? {}), [key]: val } }));
+
+  const saveConfig = async (id: string) => {
+    const d = drafts[id];
+    if (!d) return;
+    setSaving(id);
+    try {
+      await api.saveLevelConfig(projectId, id, {
+        levelType: d.levelType,
+        cinematicUrl: d.cinematicUrl || null,
+      });
+      setLevels(prev => prev.map(lv => lv.id === id ? { ...lv, levelType: d.levelType, cinematicUrl: d.cinematicUrl || null } : lv));
+    } finally { setSaving(null); }
+  };
 
   const editorUrl = `/studio/${projectId}/levels`;
 
@@ -1055,20 +1082,80 @@ function LevelsPanel({ projectId }: { projectId: string }) {
           <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
             {levels.length} Level{levels.length !== 1 ? "s" : ""}
           </h3>
-          {levels.slice(0, 8).map((lv: any, i: number) => (
-            <Link
-              key={lv.id}
-              to={`${editorUrl}/${lv.id}`}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-900 hover:bg-gray-800 transition-colors group"
-            >
-              <span className="text-xs font-mono text-gray-600 w-5 text-center">{i + 1}</span>
-              <span className="flex-1 text-sm text-gray-200 group-hover:text-violet-300 transition-colors truncate">
-                {lv.name || `Level ${i + 1}`}
-              </span>
-              <span className="text-xs text-gray-600">{lv.width}×{lv.height}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-gray-700 group-hover:text-violet-400 transition-colors" />
-            </Link>
-          ))}
+          {levels.slice(0, 8).map((lv: any, i: number) => {
+            const draft = drafts[lv.id] ?? { levelType: lv.levelType ?? "normal", cinematicUrl: lv.cinematicUrl ?? "" };
+            const isBoss = draft.levelType === "boss";
+            const hasCinematic = !!(lv.cinematicUrl);
+            const isExpanded = expanded === lv.id;
+            return (
+              <div key={lv.id} className="rounded-lg bg-gray-900 overflow-hidden">
+                {/* Row header */}
+                <div className="flex items-center gap-3 px-3 py-2.5 group">
+                  <span className="text-xs font-mono text-gray-600 w-5 text-center flex-shrink-0">{i + 1}</span>
+                  <Link to={`${editorUrl}/${lv.id}`}
+                    className="flex-1 text-sm text-gray-200 hover:text-violet-300 transition-colors truncate min-w-0">
+                    {lv.name || `Level ${i + 1}`}
+                  </Link>
+                  {/* Badges */}
+                  {isBoss && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-900/50 text-red-300 flex-shrink-0">💀 Boss</span>
+                  )}
+                  {hasCinematic && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-900/50 text-indigo-300 flex-shrink-0">🎬</span>
+                  )}
+                  <span className="text-xs text-gray-600 flex-shrink-0">{lv.width}×{lv.height}</span>
+                  <button onClick={() => toggleExpand(lv.id)}
+                    title={isExpanded ? "Collapse" : "Configure boss/cinematic"}
+                    className="p-1 rounded text-gray-600 hover:text-violet-400 transition-colors flex-shrink-0">
+                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                  </button>
+                </div>
+                {/* Inline config panel */}
+                {isExpanded && (
+                  <div className="px-4 pb-3 pt-1 border-t border-gray-800 flex flex-col gap-3">
+                    {/* Level type toggle */}
+                    <div>
+                      <p className="text-[10px] uppercase tracking-widest text-gray-600 mb-1.5">Level type</p>
+                      <div className="flex gap-2">
+                        {(["normal", "boss"] as const).map(t => (
+                          <button key={t} onClick={() => setDraft(lv.id, "levelType", t)}
+                            className={`flex-1 py-1.5 rounded-lg text-xs font-medium capitalize border transition-colors ${
+                              draft.levelType === t
+                                ? t === "boss" ? "border-red-500 bg-red-500/10 text-red-300" : "border-violet-500 bg-violet-500/10 text-violet-300"
+                                : "border-gray-700 bg-gray-800 text-gray-500 hover:border-gray-600"
+                            }`}>
+                            {t === "boss" ? "💀 Boss" : "⚔️ Normal"}
+                          </button>
+                        ))}
+                      </div>
+                      {draft.levelType === "boss" && (
+                        <p className="text-[10px] text-gray-600 mt-1">
+                          Boss levels skip the goal tile — the level ends when all boss entities are defeated.
+                        </p>
+                      )}
+                    </div>
+                    {/* Cinematic URL */}
+                    <div>
+                      <p className="text-[10px] uppercase tracking-widest text-gray-600 mb-1.5">Post-level cinematic URL</p>
+                      <input type="url" placeholder="https://…/cutscene.mp4"
+                        value={draft.cinematicUrl}
+                        onChange={e => setDraft(lv.id, "cinematicUrl", e.target.value)}
+                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 outline-none focus:border-violet-500 transition-colors"
+                      />
+                      <p className="text-[10px] text-gray-600 mt-1">
+                        MP4 or WebM. Plays after this level is beaten, before the "Level Complete" screen.
+                      </p>
+                    </div>
+                    <button onClick={() => saveConfig(lv.id)} disabled={saving === lv.id}
+                      className="self-start flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors">
+                      {saving === lv.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                      {saving === lv.id ? "Saving…" : "Save"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
           {levels.length > 8 && (
             <p className="text-xs text-gray-600 text-center">+{levels.length - 8} more</p>
           )}
@@ -1192,6 +1279,41 @@ function PacingDesigner({ projectId }: { projectId: string }) {
         <Slider label="Prestige threshold (M resources)" value={Math.round(cfg.prestigeThreshold / 1e6)} min={1} max={100} step={1} unit="M" onChange={v => set("prestigeThreshold", v * 1e6)} />
         <Slider label="Tick interval (ms)" value={cfg.tickIntervalMs} min={250} max={5000} step={250} unit="ms" onChange={v => set("tickIntervalMs", v)} />
       </>)}
+
+      {/* Cinematic / cut-scene settings — platformer + match-3 genres */}
+      {(genre === "platformer" || genre === "match-3") && (
+        <div className="flex flex-col gap-3 pt-1 border-t border-gray-800">
+          <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">🎬 Cinematics</p>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex justify-between text-xs">
+              <span className="text-gray-400">Cinematic interval</span>
+              <span className="font-mono text-violet-300">
+                {cfg.cinematicInterval > 0 ? `every ${cfg.cinematicInterval} levels` : "off"}
+              </span>
+            </div>
+            <input type="range" min={0} max={10} step={1}
+              value={cfg.cinematicInterval ?? 0}
+              onChange={e => set("cinematicInterval", Number(e.target.value))}
+              className="w-full accent-violet-500 cursor-pointer h-1.5 rounded-full bg-gray-700" />
+            <p className="text-[10px] text-gray-600">
+              0 = off. 3 = play a video after levels 3, 6, 9, … (unless that level has its own cinematic URL set in the Levels tab).
+            </p>
+          </div>
+          {(cfg.cinematicInterval ?? 0) > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-gray-400">Default cinematic URL</span>
+              <input type="url" placeholder="https://…/cutscene.mp4"
+                value={cfg.defaultCinematicUrl ?? ""}
+                onChange={e => set("defaultCinematicUrl", e.target.value)}
+                className="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 outline-none focus:border-violet-500 transition-colors"
+              />
+              <p className="text-[10px] text-gray-600">
+                MP4 or WebM. Used for interval-triggered cinematics when no level-specific URL is set.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       <button onClick={save} disabled={saving}
         className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-xl text-sm transition-colors disabled:opacity-50">

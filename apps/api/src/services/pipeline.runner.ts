@@ -362,14 +362,23 @@ async function stage5_Build(
   const publicUrl  = `${API_BASE}/games/${projectId}`;
   const ogImageUrl = hasBg ? `${API_BASE}/projects/${projectId}/pipeline/background` : "";
 
-  // ── Query customAssets from DB (sprites + audio) ────────────────────────────
+  // ── Query customAssets + pacingConfig from DB ───────────────────────────────
   let forgeSprites: Record<string, Record<string, string>> = {};
   let forgeAudioJson = "{}";
+  let forgePacingJson = "{}";
   try {
     const proj = await prisma.project.findUnique({
       where: { id: projectId },
-      select: { customAssets: true, userArtUrl: true },
+      select: { customAssets: true, userArtUrl: true, pacingConfig: true },
     });
+    // Extract pacing config (cinematicInterval + defaultCinematicUrl if set)
+    if (proj?.pacingConfig) {
+      const pc = proj.pacingConfig as Record<string, unknown>;
+      forgePacingJson = JSON.stringify({
+        cinematicInterval:  (pc.cinematicInterval  as number)  ?? 0,
+        defaultCinematicUrl:(pc.defaultCinematicUrl as string) ?? "",
+      });
+    }
     const ca         = (proj?.customAssets as any) ?? {};
     const spriteData = (ca.sprites ?? {}) as Record<string, Record<string, { url: string }>>;
     for (const [entity, poses] of Object.entries(spriteData)) {
@@ -404,6 +413,7 @@ window.FORGE_SPRITES = ${JSON.stringify(forgeSprites)};
 window.FORGE_AUDIO  = ${forgeAudioJson};
 window.FORGE_LEVELS_URL = '${API_BASE}/games/${projectId}/levels';
 window.FORGE_LEVEL_DATA = null;
+window.FORGE_PACING_CONFIG = ${forgePacingJson};
 // DeviceAdapter — ensure Phaser scale mode is set correctly
 window.FORGE_SCALE_MODE = typeof Phaser !== 'undefined' ? Phaser.Scale.NONE : 0;
 window.FORGE_VIRTUAL_W  = 480;

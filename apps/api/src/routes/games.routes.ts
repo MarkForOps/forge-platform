@@ -44,7 +44,7 @@ router.get("/:id/levels", async (req, res, next) => {
     const { prisma: db } = await import("../lib/prisma");
     const levels = await db.level.findMany({
       where: { projectId: req.params.id },
-      select: { id: true, name: true, width: true, height: true, tileSize: true, tiles: true, entities: true },
+      select: { id: true, name: true, width: true, height: true, tileSize: true, tiles: true, entities: true, levelType: true, cinematicUrl: true },
       orderBy: { createdAt: "asc" },
     });
     res.setHeader("Access-Control-Allow-Origin", "*");
