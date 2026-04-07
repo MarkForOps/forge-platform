@@ -52,7 +52,7 @@ export function Analytics() {
 
   return (
     <AppShell>
-      <div className="flex-1 overflow-y-auto p-8 max-w-4xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto px-6 py-6 w-full">
         <div className="flex items-center gap-3 mb-8">
           <div className="w-10 h-10 bg-violet-600/20 rounded-xl flex items-center justify-center">
             <BarChart2 className="w-5 h-5 text-violet-400" />

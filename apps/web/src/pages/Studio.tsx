@@ -790,7 +790,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   if (!project) {
     return (
       <AppShell>
-        <div className="p-8 max-w-2xl mx-auto">
+        <div className="px-6 py-6 max-w-2xl">
           <div className="flex items-center gap-2 text-red-400">
             <AlertCircle className="w-5 h-5" /> Project not found.
           </div>
@@ -809,7 +809,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
   return (
     <AppShell>
-      <div className="flex-1 overflow-y-auto p-8 max-w-6xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto px-6 py-6 w-full">
         {/* Header */}
         <div className="flex items-start justify-between mb-6">
           <div className="min-w-0 flex-1 mr-4">
@@ -1248,7 +1248,7 @@ function NewGameStudio() {
   if (phase === "idle" || (phase === "error" && !project)) {
     return (
       <AppShell>
-        <div className="p-8 max-w-2xl mx-auto">
+        <div className="px-6 py-6 max-w-2xl">
           <h1 className="text-2xl font-bold text-gray-100 mb-1">New Game</h1>
           <p className="text-gray-400 text-sm mb-8">Describe your game and Forge builds it with AI — design, assets, engine, and all.</p>
 
@@ -1361,7 +1361,7 @@ function NewGameStudio() {
   // ── STEP 2: Pipeline running / done ──────────────────────────────────────
   return (
     <AppShell>
-      <div className="p-8 max-w-6xl mx-auto">
+      <div className="px-6 py-6 w-full">
 
         {/* Header */}
         <div className="flex items-start justify-between mb-6">
