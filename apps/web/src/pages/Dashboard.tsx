@@ -13,17 +13,16 @@ import clsx from "clsx";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-const STATUS_ICONS: Record<string, React.ReactNode> = {
-  PENDING:    <Clock className="w-4 h-4 text-gray-400" />,
-  BUILDING:   <Loader2 className="w-4 h-4 text-violet-400 animate-spin" />,
-  READY:      <CheckCircle2 className="w-4 h-4 text-green-400" />,
-  PUBLISHED:  <CheckCircle2 className="w-4 h-4 text-blue-400" />,
-  FAILED:     <AlertCircle className="w-4 h-4 text-red-400" />,
-};
+type StatusKey = "PENDING" | "BUILDING" | "READY" | "PUBLISHED" | "FAILED" | "ARCHIVED" | "PUBLISHING";
 
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Pending", BUILDING: "Building", READY: "Ready",
-  PUBLISHING: "Publishing", PUBLISHED: "Live", FAILED: "Failed", ARCHIVED: "Archived",
+const STATUS_PILL: Record<StatusKey, { label: string; cls: string }> = {
+  PENDING:    { label: "Pending",   cls: "bg-white/[0.06] text-[#8a8a94]" },
+  BUILDING:   { label: "Building",  cls: "bg-[#7b5cf0]/20 text-[#a78bf8]" },
+  READY:      { label: "Ready",     cls: "bg-[#5eead4]/15 text-[#5eead4]" },
+  PUBLISHED:  { label: "Live",      cls: "bg-[#5eead4]/15 text-[#5eead4]" },
+  FAILED:     { label: "Failed",    cls: "bg-red-500/15   text-red-300"   },
+  ARCHIVED:   { label: "Archived",  cls: "bg-white/[0.06] text-[#8a8a94]" },
+  PUBLISHING: { label: "Publishing",cls: "bg-[#7b5cf0]/20 text-[#a78bf8]" },
 };
 
 function DeleteConfirmModal({ title, onConfirm, onCancel, isDeleting }: {
@@ -31,20 +30,25 @@ function DeleteConfirmModal({ title, onConfirm, onCancel, isDeleting }: {
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onCancel}>
-      <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-80 shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="w-80 p-6 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}
+        style={{ background: "var(--forge-surface)", border: "1px solid var(--forge-border-mid)" }}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-semibold text-gray-100">Delete game?</h3>
-          <button onClick={onCancel} className="text-gray-500 hover:text-gray-300"><X className="w-4 h-4" /></button>
+          <h3 className="text-[14px] font-semibold" style={{ color: "var(--forge-text-1)" }}>Delete game?</h3>
+          <button onClick={onCancel} className="transition-colors" style={{ color: "var(--forge-text-3)" }}>
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <p className="text-sm text-gray-400 mb-6">
-          <span className="font-medium text-gray-200">"{title}"</span> will be permanently removed. This cannot be undone.
+        <p className="text-[13px] mb-6 leading-relaxed" style={{ color: "var(--forge-text-2)" }}>
+          <span className="font-medium" style={{ color: "var(--forge-text-1)" }}>"{title}"</span> will be permanently removed.
         </p>
         <div className="flex gap-3">
-          <button onClick={onCancel} className="flex-1 px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm rounded-lg transition-colors">
+          <button onClick={onCancel}
+            className="flex-1 px-4 py-2 rounded-xl text-[13px] transition-all"
+            style={{ background: "var(--forge-surface-2)", border: "1px solid var(--forge-border-mid)", color: "var(--forge-text-2)" }}>
             Cancel
           </button>
           <button onClick={onConfirm} disabled={isDeleting}
-            className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors">
+            className="flex-1 px-4 py-2 rounded-xl text-[13px] font-medium text-white transition-all disabled:opacity-40 bg-red-600 hover:bg-red-500">
             {isDeleting ? "Deleting…" : "Delete"}
           </button>
         </div>
@@ -93,90 +97,110 @@ function ProjectCard({ project, onDelete }: { project: Project; onDelete: (id: s
         />
       )}
 
-      <Card
-        className={clsx(
-          "hover:border-gray-700 hover:bg-gray-800/50 transition-all group flex flex-col cursor-pointer relative",
-          isReady && "border-green-900/40",
-        )}
+      <div
+        className="group flex flex-col cursor-pointer relative transition-all duration-200"
+        style={{
+          background: "var(--forge-surface)",
+          border: "1px solid var(--forge-border)",
+          borderRadius: "20px",
+          padding: "16px",
+        }}
+        onMouseEnter={e => (e.currentTarget.style.borderColor = "var(--forge-border-mid)")}
+        onMouseLeave={e => (e.currentTarget.style.borderColor = "var(--forge-border)")}
         onClick={handleCardClick}
       >
-        {/* Delete button — top-right corner */}
-        <button
-          onClick={e => { e.stopPropagation(); setShowDeleteModal(true); }}
-          className="absolute top-3 right-3 z-10 p-1.5 rounded-lg text-gray-600 hover:text-red-400 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all"
-          title="Delete game"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        {/* ── Card header: icon circle + title + status pill ─────────── */}
+        <div className="flex items-start gap-2.5 mb-3">
+          {/* Game icon thumbnail */}
+          <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center"
+            style={{ background: "var(--forge-surface-2)", border: "1px solid var(--forge-border)" }}>
+            <img src={thumbUrl} alt="" className="w-full h-full object-cover"
+              onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+            <Gamepad2 className="w-4 h-4 absolute opacity-30" style={{ color: "var(--forge-text-3)" }} />
+          </div>
 
-        {/* Thumbnail */}
-        <div className="w-full h-32 bg-gray-900 rounded-lg mb-3 overflow-hidden flex-shrink-0 relative">
-          <img
-            src={thumbUrl}
-            alt={project.title}
-            className="w-full h-full object-cover"
-            onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
-          />
+          <div className="flex-1 min-w-0">
+            <h3 className="text-[13px] font-semibold leading-snug line-clamp-1 transition-colors"
+              style={{ color: "var(--forge-text-1)" }}>
+              {project.title}
+            </h3>
+            <p className="text-[11px] mt-0.5 line-clamp-1" style={{ color: "var(--forge-text-3)" }}>
+              {new Date(project.createdAt).toLocaleDateString()}
+            </p>
+          </div>
+
+          {/* Status pill (top-right, mount style) */}
+          <span className={clsx(
+            "flex-shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full",
+            STATUS_PILL[project.status as StatusKey]?.cls ?? "bg-white/[0.06] text-[#8a8a94]"
+          )}>
+            {isBuilding && <Loader2 className="w-2.5 h-2.5 inline mr-1 animate-spin" />}
+            {STATUS_PILL[project.status as StatusKey]?.label ?? project.status}
+          </span>
+        </div>
+
+        {/* ── Full thumbnail strip ─────────────────────────────────────── */}
+        <div className="w-full h-28 rounded-xl overflow-hidden mb-3 relative"
+          style={{ background: "var(--forge-surface-2)" }}>
+          <img src={thumbUrl} alt={project.title} className="w-full h-full object-cover"
+            onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <Gamepad2 className="w-8 h-8 text-gray-700" />
+            <Gamepad2 className="w-7 h-7 opacity-10" />
           </div>
-          {/* Edit overlay on hover */}
-          <div className="absolute inset-0 bg-violet-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-            <span className="text-white text-xs font-semibold tracking-wide">Open in Studio</span>
-          </div>
-        </div>
-
-        <div className="flex items-start justify-between gap-4 pr-6">
-          <h3 className="font-semibold text-gray-100 group-hover:text-violet-300 transition-colors line-clamp-1 flex-1">
-            {project.title}
-          </h3>
-          <div className="flex items-center gap-1.5 text-xs text-gray-400 flex-shrink-0">
-            {STATUS_ICONS[project.status]}
-            <span className={clsx(isReady && "text-green-400")}>{STATUS_LABEL[project.status]}</span>
+          {/* Hover overlay */}
+          <div className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+            style={{ background: "rgba(123,92,240,0.25)" }}>
+            <span className="text-[11px] font-semibold text-white/90 tracking-wide">Open in Studio</span>
           </div>
         </div>
 
-        <p className="text-sm text-gray-500 mt-1 line-clamp-2 flex-1">{project.description}</p>
+        {/* Description */}
+        <p className="text-[12px] line-clamp-2 mb-3 leading-relaxed" style={{ color: "var(--forge-text-3)" }}>
+          {project.description}
+        </p>
 
+        {/* Build progress bar */}
         {isBuilding && (
-          <div className="mt-3">
-            <div className="h-1 bg-gray-800 rounded-full overflow-hidden">
-              <div className="h-full bg-violet-500 rounded-full animate-pulse transition-all"
-                style={{ width: `${Math.round((project.currentStage / 7) * 100)}%` }} />
+          <div className="mb-3">
+            <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--forge-surface-2)" }}>
+              <div className="h-full rounded-full transition-all"
+                style={{ width: `${Math.round((project.currentStage / 7) * 100)}%`, background: "var(--forge-violet)" }} />
             </div>
-            <p className="text-xs text-gray-500 mt-1">Stage {project.currentStage} of 7…</p>
+            <p className="text-[10px] mt-1" style={{ color: "var(--forge-text-3)" }}>
+              Stage {project.currentStage} of 7…
+            </p>
           </div>
         )}
 
-        <div className="mt-3 flex items-center gap-2">
-          {isReady && (
-            <>
-              <a
-                href={api.playUrl(project.id)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-green-500 hover:bg-green-400 text-black text-xs font-bold rounded-lg transition-colors"
-                onClick={e => e.stopPropagation()}
-              >
-                <Play className="w-3 h-3" /> Play
-              </a>
-              <button
-                onClick={copyShare}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded-lg transition-colors"
-              >
-                {copied ? <Check className="w-3 h-3 text-green-400" /> : <Share2 className="w-3 h-3" />}
-                {copied ? "Copied!" : "Share"}
-              </button>
-            </>
-          )}
+        {/* ── Action row ──────────────────────────────────────────────── */}
+        <div className="flex items-center gap-2 pt-2" style={{ borderTop: "1px solid var(--forge-border)" }}>
+          {isReady && (<>
+            <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
+              onClick={e => e.stopPropagation()}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all"
+              style={{ background: "var(--forge-teal)", color: "#0d2622" }}>
+              <Play className="w-2.5 h-2.5" /> Play
+            </a>
+            <button onClick={copyShare}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] transition-all"
+              style={{ background: "var(--forge-surface-2)", border: "1px solid var(--forge-border-mid)", color: "var(--forge-text-2)" }}>
+              {copied ? <Check className="w-2.5 h-2.5" style={{ color: "var(--forge-teal)" }} /> : <Share2 className="w-2.5 h-2.5" />}
+              {copied ? "Copied!" : "Share"}
+            </button>
+          </>)}
           {isBuilding && (
-            <span className="flex items-center gap-1.5 text-xs text-gray-500">
+            <span className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--forge-text-3)" }}>
               <RefreshCw className="w-3 h-3 animate-spin" /> Building…
             </span>
           )}
-          <span className="text-xs text-gray-600 ml-auto">{new Date(project.createdAt).toLocaleDateString()}</span>
+          {/* Delete — ghost, far right */}
+          <button onClick={e => { e.stopPropagation(); setShowDeleteModal(true); }}
+            className="ml-auto p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all hover:text-red-400"
+            style={{ color: "var(--forge-text-3)" }} title="Delete">
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
         </div>
-      </Card>
+      </div>
     </>
   );
 }

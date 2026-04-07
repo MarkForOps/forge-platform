@@ -1,55 +1,41 @@
 @import "tailwindcss";
 
+/* ── Forge design tokens ──────────────────────────────────────────────────── */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  /* Page & surfaces */
+  --forge-bg:           #0f0f11;   /* warm near-black — page background        */
+  --forge-surface:      #1a1a1d;   /* card / panel surface                     */
+  --forge-surface-2:    #222226;   /* elevated surface (dropdowns, hovers)     */
+  --forge-border:       rgba(255,255,255,0.06);   /* barely-visible card edge  */
+  --forge-border-mid:   rgba(255,255,255,0.10);   /* hover / focus border      */
+  --forge-border-strong:rgba(255,255,255,0.16);   /* selected / active border  */
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Text */
+  --forge-text-1: #f2f2f4;   /* primary — headings, values                    */
+  --forge-text-2: #8a8a94;   /* secondary — labels, descriptions               */
+  --forge-text-3: #52525c;   /* tertiary — placeholders, disabled              */
+
+  /* Accents */
+  --forge-violet: #7b5cf0;          /* primary CTA — slightly luminous violet  */
+  --forge-violet-dim: #5b3fd0;      /* hover / pressed                         */
+  --forge-violet-glow: rgba(123,92,240,0.25);   /* glow shadow               */
+  --forge-teal:   #5eead4;          /* success, active states (mount-inspired) */
+  --forge-amber:  #f59e0b;          /* warnings                                */
+
+  /* Legacy compat */
+  --sans:    system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --mono:    ui-monospace, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font: 15px/150% var(--sans);
+  letter-spacing: 0.01em;
+  color-scheme: dark;
+  color: var(--forge-text-2);
+  background: var(--forge-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
 }
 
 #root {
@@ -62,7 +48,28 @@
 
 body {
   margin: 0;
+  background: var(--forge-bg);
 }
+
+/* ── Tailwind color overrides — map gray-xxx to forge tokens ─────────────── */
+/* Tailwind utility classes used across the app now resolve to warm palette.  */
+.bg-gray-950  { background-color: var(--forge-bg) !important; }
+.bg-gray-900  { background-color: var(--forge-surface) !important; }
+.bg-gray-800  { background-color: var(--forge-surface-2) !important; }
+.border-gray-800 { border-color: var(--forge-border) !important; }
+.border-gray-700 { border-color: var(--forge-border-mid) !important; }
+.text-gray-100   { color: var(--forge-text-1) !important; }
+.text-gray-200   { color: var(--forge-text-1) !important; }
+.text-gray-300   { color: #c8c8d0 !important; }
+.text-gray-400   { color: var(--forge-text-2) !important; }
+.text-gray-500   { color: #6a6a74 !important; }
+.text-gray-600   { color: var(--forge-text-3) !important; }
+.text-gray-700   { color: #3a3a42 !important; }
+.hover\:bg-gray-800:hover  { background-color: var(--forge-surface-2) !important; }
+.hover\:bg-gray-700:hover  { background-color: #2a2a2e !important; }
+.hover\:text-gray-100:hover { color: var(--forge-text-1) !important; }
+.hover\:text-gray-300:hover { color: #c8c8d0 !important; }
+.bg-gray-950\/80 { background-color: rgba(15,15,17,0.8) !important; }
 
 h1,
 h2 {

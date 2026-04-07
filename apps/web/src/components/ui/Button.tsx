@@ -21,18 +21,42 @@ export function Button({
       {...props}
       disabled={disabled || isLoading}
       className={clsx(
-        "inline-flex items-center justify-center font-semibold rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2 focus:ring-offset-gray-950 disabled:opacity-50 disabled:cursor-not-allowed",
+        "inline-flex items-center justify-center font-semibold transition-all focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed",
         {
-          "bg-violet-600 hover:bg-violet-500 text-white shadow-lg shadow-violet-900/40": variant === "primary",
-          "bg-gray-800 hover:bg-gray-700 text-gray-100 border border-gray-700": variant === "secondary",
-          "hover:bg-gray-800 text-gray-400 hover:text-gray-100": variant === "ghost",
-          "bg-red-600 hover:bg-red-500 text-white": variant === "danger",
-          "text-xs px-3 py-1.5": size === "sm",
-          "text-sm px-4 py-2": size === "md",
-          "text-base px-6 py-3": size === "lg",
+          // Primary — pill shape, violet fill, violet glow shadow (inspired by mount CTA)
+          "rounded-full text-white": variant === "primary",
+          // Secondary — subtle surface, minimal border
+          "rounded-xl border text-[#c8c8d0]": variant === "secondary",
+          // Ghost — text only
+          "rounded-xl": variant === "ghost",
+          // Danger
+          "rounded-xl text-white bg-red-600 hover:bg-red-500": variant === "danger",
+          // Sizes
+          "text-xs px-3.5 py-1.5 tracking-wide": size === "sm",
+          "text-[13px] px-4 py-2": size === "md",
+          "text-sm px-6 py-2.5": size === "lg",
         },
         className
       )}
+      style={
+        variant === "primary" ? {
+          background: "var(--forge-violet)",
+          boxShadow: "0 4px 24px var(--forge-violet-glow)",
+        } : variant === "secondary" ? {
+          background: "var(--forge-surface-2)",
+          borderColor: "var(--forge-border-mid)",
+        } : variant === "ghost" ? {
+          color: "var(--forge-text-2)",
+        } : undefined
+      }
+      onMouseEnter={e => {
+        if (variant === "primary") (e.currentTarget as HTMLElement).style.background = "var(--forge-violet-dim)";
+        if (variant === "secondary") (e.currentTarget as HTMLElement).style.borderColor = "var(--forge-border-strong)";
+      }}
+      onMouseLeave={e => {
+        if (variant === "primary") (e.currentTarget as HTMLElement).style.background = "var(--forge-violet)";
+        if (variant === "secondary") (e.currentTarget as HTMLElement).style.borderColor = "var(--forge-border-mid)";
+      }}
     >
       {isLoading ? (
         <span className="flex items-center gap-2">
