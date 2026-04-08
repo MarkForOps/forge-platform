@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, XCircle } from "lucide-react";
-import api from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface RetirementStatus { retiring: boolean; retireDate?: string; notice?: string }
 

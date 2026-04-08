@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Users } from "lucide-react";
-import api from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface ActiveMember { userId: string; displayName: string; color: string; lastSeen: string }
 

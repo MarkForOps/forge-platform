@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { MessageCircle, Check, Eye } from "lucide-react";
-import api from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface Ticket {
   id: string; type: string; message: string; levelId?: number;

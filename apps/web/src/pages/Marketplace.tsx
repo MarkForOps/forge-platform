@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { ShoppingBag, Download, Star, Search } from "lucide-react";
-import api from "../lib/api";
+import { api } from "../lib/api";
 import { useNavigate } from "react-router-dom";
 
 interface Template {

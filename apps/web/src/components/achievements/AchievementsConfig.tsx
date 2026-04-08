@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Trophy, Plus, Trash2 } from "lucide-react";
-import api from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface Achievement {
   id: string; name: string; description: string; icon: string;

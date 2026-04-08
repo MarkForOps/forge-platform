@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Calendar, Plus, Zap, Clock } from "lucide-react";
-import api from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface LiveOpsEvent {
   id: string; name: string; description?: string;

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { BarChart3, Users, Gamepad2, DollarSign, AlertTriangle, CheckCircle, Clock } from "lucide-react";
-import api from "../lib/api";
+import { api } from "../lib/api";
 import { useNavigate } from "react-router-dom";
 
 interface Stats {

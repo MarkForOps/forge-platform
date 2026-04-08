@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { FlaskConical, Plus, Play, Square, Trophy } from "lucide-react";
-import api from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface Experiment {
   id: string; name: string; description?: string;
