@@ -13,6 +13,8 @@ import { LevelEditor }  from './pages/LevelEditor'
 import { Legal }        from './pages/Legal'
 import { ConsentGate }  from './components/consent/ConsentGate'
 import { ConsentManager } from './lib/consentManager'
+import { Marketplace }   from './pages/Marketplace'
+import { AdminDashboard } from './pages/AdminDashboard'
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth()
@@ -72,6 +74,8 @@ export default function App() {
         <Route path="/studio/:projectId/levels" element={<ProtectedRoute><LevelEditor /></ProtectedRoute>} />
         <Route path="/"         element={<Landing />} />
         <Route path="/play/:id" element={<PlayPage />} />
+        <Route path="/marketplace" element={<Marketplace />} />
+        <Route path="/admin"       element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
         <Route path="/privacy"  element={<Legal />} />
         <Route path="/terms"    element={<Legal />} />
         <Route path="*"        element={<Navigate to="/" replace />} />

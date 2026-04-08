@@ -6,6 +6,7 @@ import { AchievementsConfig }   from "../components/achievements/AchievementsCon
 import { SupportInbox }         from "../components/support/SupportInbox";
 import { CollabPresence }       from "../components/studio/CollabPresence";
 import { VersionDiff }          from "../components/version/VersionDiff";
+import { RetirementFlow }       from "../components/retirement/RetirementFlow";
 import { Link, useParams } from "react-router-dom";
 import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
@@ -812,7 +813,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [titleDraft, setTitleDraft]         = useState("");
   const [editingDesc, setEditingDesc]       = useState(false);
   const [descDraft, setDescDraft]           = useState("");
-  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard" | "health" | "experiments" | "liveops" | "achievements" | "support">("assets");
+  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard" | "health" | "experiments" | "liveops" | "achievements" | "support" | "retire">("assets");
   const [diffVersions, setDiffVersions]     = useState<{ from: number; to: number } | null>(null);
 
   const handleRebuild = async () => {
@@ -994,7 +995,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops", "achievements", "support"] as const).map(tab => (
+              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops", "achievements", "support", "retire"] as const).map(tab => (
                 <button key={tab} onClick={() => setRightTab(tab as any)}
                   className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
                   { tab === "assets"      ? "🎨 Art"
@@ -1009,7 +1010,8 @@ function ExistingProjectStudio({ id }: { id: string }) {
                   : tab === "experiments"   ? "🧪 A/B"
                   : tab === "liveops"       ? "📅 Events"
                   : tab === "achievements"  ? "🏆 Achieve"
-                  :                          "🎫 Support" }
+                  : tab === "support"       ? "🎫 Support"
+                  :                          "🏚 Retire" }
                 </button>
               ))}
             </div>
@@ -1032,6 +1034,10 @@ function ExistingProjectStudio({ id }: { id: string }) {
             {rightTab === "liveops"      && <EventCalendar        projectId={project.id} />}
             {rightTab === "achievements" && <AchievementsConfig   projectId={project.id} />}
             {rightTab === "support"      && <SupportInbox         projectId={project.id} />}
+            {rightTab === "retire"       && (
+              <RetirementFlow projectId={project.id} status={project.status}
+                onUpdate={() => window.location.reload()} />
+            )}
             {diffVersions && (
               <VersionDiff projectId={project.id} fromVersion={diffVersions.from}
                 toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />

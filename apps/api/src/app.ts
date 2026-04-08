@@ -25,9 +25,11 @@ import { privacyRouter }      from "./routes/privacy.routes";
 import { experimentsRouter }  from "./routes/experiments.routes";
 import { liveopsRouter }      from "./routes/liveops.routes";
 import { pushRouter }         from "./routes/push.routes";
-import { achievementsRouter } from "./routes/achievements.routes";
-import { supportRouter }      from "./routes/support.routes";
-import { teamsRouter }        from "./routes/teams.routes";
+import { achievementsRouter }  from "./routes/achievements.routes";
+import { supportRouter }       from "./routes/support.routes";
+import { teamsRouter }         from "./routes/teams.routes";
+import { marketplaceRouter }   from "./routes/marketplace.routes";
+import { adminRouter }         from "./routes/admin.routes";
 import { errorHandler }   from "./middleware/errorHandler";
 import { rateLimit }      from "./middleware/rateLimit";
 import { startLiveOpsWorker } from "./workers/liveops.worker";
@@ -85,6 +87,8 @@ export function createApp() {
   app.use("/achievements",   achievementsRouter);
   app.use("/support",        supportRouter);
   app.use("/teams",          teamsRouter);
+  app.use("/marketplace",    marketplaceRouter);
+  app.use("/admin",          adminRouter);
 
   // Start background workers
   startLiveOpsWorker();

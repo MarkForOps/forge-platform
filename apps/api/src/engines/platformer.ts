@@ -311,6 +311,30 @@ const FeedbackReporter = {
   },
 };
 
+// ── RETIREMENT NOTICE (Spec 41) ───────────────────────────────────────────────
+// Polls the API once at boot; if the game is retiring, shows a dismissible banner.
+const RetirementNotice = {
+  init() {
+    const api = window.FORGE_API_BASE || '';
+    const gid = window.FORGE_GAME_ID  || '';
+    if (!api || !gid) return;
+    fetch(api + '/content/' + gid + '/retirement-status')
+      .then(r => r.json())
+      .then(d => { if (d.retiring) this._show(d.notice, d.retireDate); })
+      .catch(() => {});
+  },
+  _show(notice, retireDate) {
+    const bar = document.createElement('div');
+    const dateStr = retireDate ? ' on ' + new Date(retireDate).toLocaleDateString() : '';
+    bar.innerHTML = '<span style="flex:1">' + (notice || 'This game is retiring' + dateStr + '.') + '</span>' +
+                    '<button style="background:none;border:none;color:#fff;cursor:pointer;font-size:18px;line-height:1;padding:0 4px" aria-label="Dismiss">×</button>';
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#92400e;color:#fef3c7;font-size:13px;font-weight:500;padding:8px 14px;display:flex;align-items:center;gap:12px;z-index:9997';
+    bar.querySelector('button').addEventListener('click', () => bar.remove());
+    document.body.appendChild(bar);
+  },
+};
+RetirementNotice.init();
+
 // ── DAILY REWARD ──────────────────────────────────────────────────────────────
 const DailyReward = {
   KEY: 'forge_daily',

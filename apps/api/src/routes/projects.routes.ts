@@ -198,4 +198,42 @@ function defaultScoringConfig() {
   };
 }
 
+// ── RETIREMENT (Spec 41) ─────────────────────────────────────────────────────
+
+/** POST /projects/:id/retire — initiate retirement */
+router.post("/:id/retire", requireAuth, async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    const { retireDate, playerNotice } = req.body as { retireDate?: string; playerNotice?: string };
+    if (!retireDate) { res.status(400).json({ error: "retireDate is required" }); return; }
+
+    const retireDateParsed = new Date(retireDate);
+    const recentPlayers = await prisma.scoreEntry.count({
+      where: { projectId: id, createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } },
+    });
+    const minDays = recentPlayers > 100 ? 30 : 7;
+    const noticeDays = (retireDateParsed.getTime() - Date.now()) / 86_400_000;
+    if (noticeDays < minDays) {
+      res.status(400).json({ error: `Requires ${minDays} days notice (game has ${recentPlayers} recent players)` });
+      return;
+    }
+
+    const retirement = await (prisma.projectRetirement as any).create({
+      data: { projectId: id, initiatedBy: req.userId!, retireDate: retireDateParsed, playerNotice: playerNotice ?? "This game is being retired.", status: "initiated" },
+    });
+    await (prisma.project.update as any)({ where: { id }, data: { status: "RETIRING" } });
+    res.json({ retirement, message: `Game will be retired on ${retireDate}` });
+  } catch (err) { next(err); }
+});
+
+/** POST /projects/:id/retire/cancel — cancel retirement */
+router.post("/:id/retire/cancel", requireAuth, async (req, res, next) => {
+  try {
+    const id = param(req, "id");
+    await (prisma.projectRetirement as any).deleteMany({ where: { projectId: id } });
+    await (prisma.project.update as any)({ where: { id }, data: { status: "PUBLISHED" } });
+    res.json({ message: "Retirement cancelled" });
+  } catch (err) { next(err); }
+});
+
 export { router as projectsRouter };

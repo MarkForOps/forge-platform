@@ -6,6 +6,7 @@
 import { Router } from "express";
 import { requireAuth } from "../middleware/auth.middleware";
 import { prisma } from "../lib/prisma";
+import { moderateStrings, issueStrike } from "../middleware/moderation.middleware";
 
 const router = Router();
 
@@ -77,11 +78,25 @@ router.put("/:projectId/draft", requireAuth, async (req, res, next) => {
 /** POST /content/:projectId/publish — promote draft to live */
 router.post("/:projectId/publish", requireAuth, async (req, res, next) => {
   try {
-    const draft = await (prisma.contentDraft.findUnique as any)({ where: { projectId: req.params.projectId } });
+    const projectId = req.params.projectId as string;
+    const draft = await (prisma.contentDraft.findUnique as any)({ where: { projectId } });
     if (!draft) return res.status(400).json({ error: "No draft to publish. Save a draft first." });
 
+    // Spec 42 — Moderate strings before going live
+    if (draft.strings && typeof draft.strings === "object") {
+      const modResult = await moderateStrings(draft.strings as Record<string, string>, projectId);
+      if (!modResult.approved) {
+        await issueStrike(req.userId!, projectId, modResult.flagged.join("; "), "strike");
+        return res.status(400).json({
+          error: "Content blocked by moderation",
+          reasons: modResult.flagged,
+          message: "Please review your game text and try again.",
+        });
+      }
+    }
+
     const current = await (prisma.liveContent.findFirst as any)({
-      where: { projectId: req.params.projectId, isActive: true },
+      where: { projectId, isActive: true },
       orderBy: { version: "desc" },
     });
     const nextVersion = (current?.version ?? 0) + 1;
@@ -148,6 +163,18 @@ router.post("/:projectId/publish-current", requireAuth, async (req, res, next) =
 
     res.json({ version: published.version, publishedAt: published.publishedAt });
   } catch (err) { next(err); }
+});
+
+// ── RETIREMENT STATUS (Spec 41) ───────────────────────────────────────────────
+/** GET /content/:projectId/retirement-status — game scaffold polls this for banner */
+router.get("/:projectId/retirement-status", async (req, res) => {
+  try {
+    const ret = await (prisma.projectRetirement as any).findUnique({
+      where: { projectId: req.params.projectId as string },
+    });
+    if (!ret) { res.json({ retiring: false }); return; }
+    res.json({ retiring: true, retireDate: ret.retireDate, notice: ret.playerNotice });
+  } catch { res.json({ retiring: false }); }
 });
 
 // ── VERSION DIFF (Spec 32) ────────────────────────────────────────────────────
