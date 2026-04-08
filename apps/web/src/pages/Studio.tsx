@@ -31,6 +31,58 @@ const GENRES = [
 ] as const;
 type GenreId = typeof GENRES[number]["id"] | "";
 
+// ── Spec 35: Size Budget Warning card ────────────────────────────────────────
+function SizeBudgetCard({ projectId }: { projectId: string }) {
+  const [report, setReport]   = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function check() {
+    setLoading(true);
+    try { const r = await api.get(`/size/${projectId}/analysis`); setReport(r.data); }
+    catch { setReport({ error: "Analysis unavailable (assets not built yet)" }); }
+    finally { setLoading(false); }
+  }
+
+  if (!report) return (
+    <div className="border border-gray-800 rounded-xl p-4">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-sm font-semibold text-gray-300">📦 App Size Budget</span>
+        <button onClick={check} disabled={loading}
+          className="text-xs px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-400 disabled:opacity-50">
+          {loading ? "Analyzing…" : "Analyze Size"}
+        </button>
+      </div>
+      <p className="text-xs text-gray-500">Check your game against APK/web size limits before publishing.</p>
+    </div>
+  );
+
+  if (report.error) return (
+    <div className="border border-gray-800 rounded-xl p-4 text-xs text-gray-500">{report.error}</div>
+  );
+
+  const hasError = report.overBudget?.length > 0;
+  const hasWarn  = report.warnings?.length > 0;
+  return (
+    <div className={`border rounded-xl p-4 ${hasError ? "border-red-500/40 bg-red-500/5" : hasWarn ? "border-amber-500/30 bg-amber-500/5" : "border-green-500/30 bg-green-500/5"}`}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-sm font-semibold text-gray-200">📦 App Size Budget</span>
+        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${hasError ? "bg-red-800 text-red-200" : hasWarn ? "bg-amber-800 text-amber-200" : "bg-green-800 text-green-200"}`}>
+          {hasError ? "Over Limit" : hasWarn ? "Caution" : "✓ OK"} — {report.total}MB total
+        </span>
+      </div>
+      <div className="grid grid-cols-4 gap-2 mb-2">
+        {Object.entries(report.breakdown ?? {}).map(([k, v]) => (
+          <div key={k} className="text-center"><p className="text-xs text-gray-500">{k}</p><p className="text-sm font-semibold text-gray-300">{String(v)}MB</p></div>
+        ))}
+      </div>
+      {report.overBudget?.map((s: string) => <p key={s} className="text-xs text-red-400 mb-1">🔴 {s}</p>)}
+      {report.warnings?.map((s: string)   => <p key={s} className="text-xs text-amber-400 mb-1">⚠️ {s}</p>)}
+      {report.recommendations?.map((s: string) => <p key={s} className="text-xs text-gray-400 mb-1">💡 {s}</p>)}
+      <button onClick={check} className="mt-2 text-xs text-gray-500 hover:text-gray-300">Re-analyze</button>
+    </div>
+  );
+}
+
 function StageIcon({ stageIdx, current }: { stageIdx: number; current: number }) {
   if (stageIdx + 1 < current)  return <CheckCircle2 className="w-5 h-5 text-green-400 flex-shrink-0" />;
   if (stageIdx + 1 === current) return <Loader2 className="w-5 h-5 text-violet-400 animate-spin flex-shrink-0" />;
@@ -1069,10 +1121,14 @@ function ExistingProjectStudio({ id }: { id: string }) {
             {rightTab === "levels"      && <LevelsPanel projectId={project.id} />}
             {rightTab === "pacing"      && <PacingDesigner projectId={project.id} />}
             {rightTab === "platforms"   && (
-              <PlatformPreparation
-                platforms={(project as any).targetPlatforms ?? ["web"]}
-                projectId={project.id}
-              />
+              <div className="space-y-4">
+                <PlatformPreparation
+                  platforms={(project as any).targetPlatforms ?? ["web"]}
+                  projectId={project.id}
+                />
+                {/* Spec 35 — Size Budget Warning */}
+                <SizeBudgetCard projectId={project.id} />
+              </div>
             )}
             {rightTab === "splash"      && <SplashEditor projectId={project.id} gameTitle={project.title} />}
             {rightTab === "scoring"     && <ScoringDesigner projectId={project.id} />}

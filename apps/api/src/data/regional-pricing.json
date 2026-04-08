@@ -1,0 +1,66 @@
+{
+  "_comment": "Spec 47 — Regional Pricing. Prices are in local currency units. iOS tiers map to App Store price tiers.",
+  "tiers": {
+    "T1": {
+      "name": "Tier 1",
+      "usd": 0.99,
+      "prices": {
+        "US":  { "amount": 0.99,  "currency": "USD", "symbol": "$",   "display": "$0.99" },
+        "GB":  { "amount": 0.99,  "currency": "GBP", "symbol": "£",   "display": "£0.99" },
+        "EU":  { "amount": 0.99,  "currency": "EUR", "symbol": "€",   "display": "€0.99" },
+        "CA":  { "amount": 1.39,  "currency": "CAD", "symbol": "CA$", "display": "CA$1.39" },
+        "AU":  { "amount": 1.49,  "currency": "AUD", "symbol": "A$",  "display": "A$1.49" },
+        "JP":  { "amount": 160,   "currency": "JPY", "symbol": "¥",   "display": "¥160" },
+        "KR":  { "amount": 1100,  "currency": "KRW", "symbol": "₩",   "display": "₩1,100" },
+        "CN":  { "amount": 6,     "currency": "CNY", "symbol": "¥",   "display": "¥6" },
+        "IN":  { "amount": 79,    "currency": "INR", "symbol": "₹",   "display": "₹79" },
+        "BR":  { "amount": 4.99,  "currency": "BRL", "symbol": "R$",  "display": "R$4.99" },
+        "MX":  { "amount": 18,    "currency": "MXN", "symbol": "$",   "display": "MX$18" },
+        "RU":  { "amount": 99,    "currency": "RUB", "symbol": "₽",   "display": "₽99" },
+        "SA":  { "amount": 3.99,  "currency": "SAR", "symbol": "﷼",   "display": "﷼3.99" }
+      }
+    },
+    "T2": {
+      "name": "Tier 2",
+      "usd": 1.99,
+      "prices": {
+        "US":  { "amount": 1.99,  "currency": "USD", "symbol": "$",   "display": "$1.99" },
+        "GB":  { "amount": 1.99,  "currency": "GBP", "symbol": "£",   "display": "£1.99" },
+        "EU":  { "amount": 1.99,  "currency": "EUR", "symbol": "€",   "display": "€1.99" },
+        "CA":  { "amount": 2.79,  "currency": "CAD", "symbol": "CA$", "display": "CA$2.79" },
+        "AU":  { "amount": 2.99,  "currency": "AUD", "symbol": "A$",  "display": "A$2.99" },
+        "JP":  { "amount": 320,   "currency": "JPY", "symbol": "¥",   "display": "¥320" },
+        "KR":  { "amount": 2200,  "currency": "KRW", "symbol": "₩",   "display": "₩2,200" },
+        "CN":  { "amount": 12,    "currency": "CNY", "symbol": "¥",   "display": "¥12" },
+        "IN":  { "amount": 169,   "currency": "INR", "symbol": "₹",   "display": "₹169" },
+        "BR":  { "amount": 9.90,  "currency": "BRL", "symbol": "R$",  "display": "R$9.90" },
+        "MX":  { "amount": 36,    "currency": "MXN", "symbol": "$",   "display": "MX$36" },
+        "RU":  { "amount": 199,   "currency": "RUB", "symbol": "₽",   "display": "₽199" },
+        "SA":  { "amount": 7.99,  "currency": "SAR", "symbol": "﷼",   "display": "﷼7.99" }
+      }
+    },
+    "T3": {
+      "name": "Tier 3",
+      "usd": 4.99,
+      "prices": {
+        "US":  { "amount": 4.99,  "currency": "USD", "symbol": "$",   "display": "$4.99" },
+        "GB":  { "amount": 4.99,  "currency": "GBP", "symbol": "£",   "display": "£4.99" },
+        "EU":  { "amount": 4.99,  "currency": "EUR", "symbol": "€",   "display": "€4.99" },
+        "CA":  { "amount": 6.99,  "currency": "CAD", "symbol": "CA$", "display": "CA$6.99" },
+        "AU":  { "amount": 7.99,  "currency": "AUD", "symbol": "A$",  "display": "A$7.99" },
+        "JP":  { "amount": 750,   "currency": "JPY", "symbol": "¥",   "display": "¥750" },
+        "KR":  { "amount": 5500,  "currency": "KRW", "symbol": "₩",   "display": "₩5,500" },
+        "CN":  { "amount": 30,    "currency": "CNY", "symbol": "¥",   "display": "¥30" },
+        "IN":  { "amount": 399,   "currency": "INR", "symbol": "₹",   "display": "₹399" },
+        "BR":  { "amount": 24.90, "currency": "BRL", "symbol": "R$",  "display": "R$24.90" },
+        "MX":  { "amount": 89,    "currency": "MXN", "symbol": "$",   "display": "MX$89" },
+        "RU":  { "amount": 499,   "currency": "RUB", "symbol": "₽",   "display": "₽499" },
+        "SA":  { "amount": 18.99, "currency": "SAR", "symbol": "﷼",   "display": "﷼18.99" }
+      }
+    }
+  },
+  "removeAds": { "tier": "T1", "productId": "remove_ads" },
+  "hints":      { "tier": "T1", "productId": "hints_pack" },
+  "coinPack":   { "tier": "T2", "productId": "coins_1000" },
+  "unlockAll":  { "tier": "T3", "productId": "unlock_all" }
+}

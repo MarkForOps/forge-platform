@@ -311,6 +311,233 @@ const FeedbackReporter = {
   },
 };
 
+// ── SUBSCRIPTION & AD MEDIATION (Spec 43) ────────────────────────────────────
+// SubscriptionManager: wraps RevenueCat (native) or Stripe (web).
+// AdMediation: provides a unified interface over any ad network SDK.
+// Both degrade gracefully — no crashes if SDKs are absent.
+const SubscriptionManager = {
+  _offers:    window.FORGE_STORE_OFFERS   || [],
+  _purchases: [],
+  _initialized: false,
+
+  async init() {
+    // Try RevenueCat (Capacitor plugin)
+    if (window.Capacitor?.Plugins?.Purchases) {
+      try {
+        window.Capacitor.Plugins.Purchases.configure({ apiKey: window.FORGE_RC_KEY || '' });
+        const info = await window.Capacitor.Plugins.Purchases.getCustomerInfo();
+        this._purchases = Object.keys(info.customerInfo?.entitlements?.active ?? {});
+        this._initialized = true;
+      } catch (e) { console.warn('[Sub] RevenueCat init failed:', e); }
+    }
+    // Web fallback: check API
+    if (!this._initialized) {
+      try {
+        const api = window.FORGE_API_BASE || '';
+        const r = await fetch(api + '/store/entitlements', { credentials:'include' });
+        if (r.ok) { const d = await r.json(); this._purchases = d.entitlements ?? []; }
+      } catch {}
+      this._initialized = true;
+    }
+  },
+
+  hasPurchased(entitlement) {
+    return this._purchases.includes(entitlement);
+  },
+
+  isAdFree() { return this.hasPurchased('remove_ads'); },
+
+  async purchase(productId) {
+    if (window.Capacitor?.Plugins?.Purchases) {
+      try {
+        const pkg = this._offers.find(o => o.productId === productId);
+        if (pkg) {
+          const result = await window.Capacitor.Plugins.Purchases.purchasePackage({ aPackage: pkg });
+          this._purchases = Object.keys(result.customerInfo?.entitlements?.active ?? {});
+          return { success: true };
+        }
+      } catch (e) {
+        if (e.code === '1') return { success: false, cancelled: true };
+        return { success: false, error: String(e) };
+      }
+    }
+    // Web: redirect to Stripe Checkout stub
+    const api = window.FORGE_API_BASE || '';
+    const gid = window.FORGE_GAME_ID   || '';
+    const r = await fetch(api+'/store/'+gid+'/checkout', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      credentials:'include', body: JSON.stringify({ productId }),
+    }).then(function(res){return res.json();}).catch(function(){return { error:'network' };});
+    if (r.url) window.location.href = r.url;
+    return r;
+  },
+
+  async restore() {
+    if (window.Capacitor?.Plugins?.Purchases) {
+      try {
+        const info = await window.Capacitor.Plugins.Purchases.restorePurchases();
+        this._purchases = Object.keys(info.customerInfo?.entitlements?.active ?? {});
+        return { restored: this._purchases.length };
+      } catch {}
+    }
+    return { restored: 0 };
+  },
+};
+
+const AdMediation = {
+  _sdk: null,
+  _ready: false,
+
+  init(config = {}) {
+    // Priority: Google AdMob (Capacitor) → AppLovin → stub
+    if (window.Capacitor?.Plugins?.AdMob) {
+      this._sdk = window.Capacitor.Plugins.AdMob;
+      this._sdk.initialize({ requestTrackingAuthorization: true });
+      this._ready = true;
+    } else {
+      // Stub for web dev / unsupported networks
+      this._sdk = {
+        showInterstitial: async () => console.log('[Ad] interstitial shown (stub)'),
+        showRewardedVideo: async () => ({ rewarded: true }),
+        showBanner: async () => {},
+        hideBanner: async () => {},
+      };
+      this._ready = true;
+    }
+  },
+
+  async showInterstitial() {
+    if (SubscriptionManager.isAdFree()) return;
+    await this._sdk?.showInterstitial?.().catch(() => {});
+  },
+
+  async showRewarded(onRewarded) {
+    if (!this._ready) return;
+    const result = await this._sdk?.showRewardedVideo?.().catch(() => ({ rewarded:false }));
+    if (result?.rewarded) onRewarded?.();
+  },
+
+  async showBanner()  { if (!SubscriptionManager.isAdFree()) await this._sdk?.showBanner?.().catch(()=>{}); },
+  async hideBanner()  { await this._sdk?.hideBanner?.().catch(()=>{}); },
+};
+
+SubscriptionManager.init();
+AdMediation.init();
+
+// ── DEEP LINK HANDLER (Spec 36) ──────────────────────────────────────────────
+// Handles incoming URLs when the game is opened from a share link.
+// URL format: https://play.yourplatform.com/{projectId}/level/{N}
+// Also exposes ShareLink.generate() for share-sheet integration.
+const DeepLinkHandler = {
+  _handlers: [],
+  _targetOnLoad: null,
+  init() {
+    // Web: parse hash or search params on page load
+    const url = new URL(window.location.href);
+    const hash = url.hash.replace('#','');
+    const params = new URLSearchParams(hash || url.search);
+    const level = params.get('level');
+    const scene = params.get('scene');
+    if (level) this._targetOnLoad = { type: 'level', levelId: parseInt(level) };
+    else if (scene) this._targetOnLoad = { type: scene };
+    // Capacitor App plugin hook (native apps)
+    if (typeof window !== 'undefined' && window.Capacitor?.Plugins?.App) {
+      window.Capacitor.Plugins.App.addListener('appUrlOpen', (ev) => {
+        const t = this._parseURL(ev.url); if (t) this._dispatch(t);
+      });
+    }
+  },
+  _parseURL(url) {
+    try {
+      const p = new URL(url);
+      const parts = p.pathname.split('/').filter(Boolean);
+      if (parts[1]==='level' && parts[2]) return { type:'level', levelId:parseInt(parts[2]) };
+      if (parts[1]==='leaderboard') return { type:'leaderboard' };
+      if (parts[1]==='shop')        return { type:'shop' };
+    } catch {}
+    return { type:'home' };
+  },
+  onLink(fn) { this._handlers.push(fn); },
+  _dispatch(target) { this._handlers.forEach(fn => fn(target)); },
+  // Call after game is ready to handle a link that came in at startup
+  dispatchLaunchTarget() {
+    if (this._targetOnLoad) { this._dispatch(this._targetOnLoad); this._targetOnLoad = null; }
+  },
+};
+
+const ShareLink = {
+  // Generate a share URL for the current level or leaderboard position
+  generate(type, payload = {}) {
+    const base = window.FORGE_SHARE_BASE || window.location.origin;
+    const gid  = window.FORGE_GAME_ID   || '';
+    if (type === 'level')       return base+'/'+gid+'?level='+(payload.levelId ?? 1);
+    if (type === 'leaderboard') return base+'/'+gid+'?scene=leaderboard';
+    if (type === 'achievement') return base+'/'+gid+'?scene=achievements&id='+(payload.id ?? '');
+    return base+'/'+gid;
+  },
+  // Web Share API wrapper — falls back to clipboard copy
+  async share(title, text, url) {
+    if (navigator.share) {
+      try { await navigator.share({ title, text, url }); return true; }
+      catch { /* user cancelled */ }
+    }
+    // Fallback: copy to clipboard
+    try { await navigator.clipboard.writeText(url); return 'copied'; }
+    catch { return false; }
+  },
+};
+DeepLinkHandler.init();
+
+// ── SHARE CARD GENERATOR (Spec 48) ───────────────────────────────────────────
+// Renders an OG-style share card onto a canvas and converts it to a Blob for sharing.
+const ShareCardGenerator = {
+  async generate(opts = {}) {
+    const { width=1200, height=630, title=document.title, score=0, level=1,
+      bgColor='#0f0f11', accentColor='#7b5cf0', textColor='#f3f4f6' } = opts;
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // Background
+    ctx.fillStyle = bgColor; ctx.fillRect(0,0,width,height);
+
+    // Accent strip
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(0, height-12, width, 12);
+
+    // Title
+    ctx.fillStyle = textColor;
+    ctx.font = 'bold '+Math.floor(height*0.12)+'px Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(title, width/2, height*0.35);
+
+    // Score / level line
+    ctx.font = Math.floor(height*0.07)+'px Arial, sans-serif';
+    ctx.fillStyle = accentColor;
+    ctx.fillText('Level '+level+'  \u2022  Score '+score.toLocaleString(), width/2, height*0.55);
+
+    // Branding
+    ctx.fillStyle = '#6b7280';
+    ctx.font = Math.floor(height*0.04)+'px Arial, sans-serif';
+    ctx.fillText('Play free at Forge Platform', width/2, height*0.75);
+
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  },
+
+  async shareWithCard(opts = {}) {
+    const blob = await this.generate(opts);
+    const url  = ShareLink.generate('level', { levelId: opts.level ?? 1 });
+    if (blob && navigator.share && navigator.canShare?.({ files:[new File([blob],'share.png',{type:'image/png'})] })) {
+      try {
+        await navigator.share({ title: opts.title, url, files:[new File([blob],'share.png',{type:'image/png'})] });
+        return true;
+      } catch {}
+    }
+    return ShareLink.share(opts.title ?? document.title, 'My score: '+(opts.score ?? 0), url);
+  },
+};
+
 // ── CONTROLLER & KEYBOARD SUPPORT (Spec 30) ──────────────────────────────────
 // GamepadManager: polls Gamepad API each frame (Xbox / PS / generic).
 // KeyboardManager: tracks held / just-pressed / just-released keys, rebindable.

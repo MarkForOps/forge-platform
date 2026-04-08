@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "REPLACE_APPLE_TEAM_ID.com.forgeplatform.REPLACE_PROJECT_ID",
+        "paths": [
+          "/REPLACE_PROJECT_ID/*",
+          "/play/*"
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["REPLACE_APPLE_TEAM_ID.com.forgeplatform.REPLACE_PROJECT_ID"]
+  }
+}
