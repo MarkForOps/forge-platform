@@ -207,4 +207,13 @@ export const api = {
     client.post<{ url: string }>("/billing/checkout", { plan }),
   portal: () =>
     client.post<{ url: string }>("/billing/portal"),
+
+  // ── Generic HTTP pass-throughs ───────────────────────────────────────────
+  // Allows components to call api.get(url) / api.post(url, body) etc.
+  // without needing to add a typed wrapper for every ad-hoc endpoint.
+  get:    <T = any>(url: string, config?: object) => client.get<T>(url, config),
+  post:   <T = any>(url: string, data?: any, config?: object) => client.post<T>(url, data, config),
+  patch:  <T = any>(url: string, data?: any, config?: object) => client.patch<T>(url, data, config),
+  put:    <T = any>(url: string, data?: any, config?: object) => client.put<T>(url, data, config),
+  delete: <T = any>(url: string, config?: object) => client.delete<T>(url, config),
 };
