@@ -325,36 +325,32 @@ class MenuScene extends Phaser.Scene {
       laterBtn.on('pointerdown', closeAll);
     }
 
-    // ── Autosave resume prompt (Spec 29) ────────────────────────────────────
+    // ── Autosave resume banner (Spec 29) ─────────────────────────────────
     const resumable = AutosaveManager.getResumable();
-    this._resumable = resumable;
+    this._resumable = null;
     if (resumable) {
-      const rx = 40, ry = H - 240, rw = W - 80, rh = 180;
-      const rbg = this.add.graphics();
-      rbg.fillStyle(0x1a2030, 0.95); rbg.fillRoundedRect(rx, ry, rw, rh, 12);
-      const mins = Math.round((resumable.elapsedMs || 0) / 60000);
-      this.add.text(W/2, ry + 28, 'Resume where you left off?', { fontSize:'16px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
-      this.add.text(W/2, ry + 56, 'Level ' + resumable.levelId + '  ' + mins + ' min  ' + resumable.score + ' pts', { fontSize:'13px', color:'#aaa' }).setOrigin(0.5);
-      if (resumable.checkpointReached != null) {
-        this.add.text(W/2, ry + 78, '✓ Checkpoint saved', { fontSize:'12px', color:'#22c55e' }).setOrigin(0.5);
-      }
-      // Resume button
-      const resBtnBg = this.add.graphics();
-      resBtnBg.fillStyle(0x7b5cf0, 1); resBtnBg.fillRoundedRect(rx + 10, ry + 100, (rw/2) - 16, 40, 8);
-      const resBtn = this.add.text(rx + 10 + (rw/2 - 16)/2, ry + 120, 'Resume', { fontSize:'14px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
-      resBtn.setInteractive({ useHandCursor: true });
-      resBtn.on('pointerdown', () => this.scene.start('Game', { resumeFromSave: resumable }));
-      // New Game button
-      const newBtnBg = this.add.graphics();
-      newBtnBg.fillStyle(0x333344, 1); newBtnBg.fillRoundedRect(rx + (rw/2) + 6, ry + 100, (rw/2) - 16, 40, 8);
-      const newBtn = this.add.text(rx + (rw/2) + 6 + (rw/2 - 16)/2, ry + 120, 'New Game', { fontSize:'14px', color:'#aaa' }).setOrigin(0.5);
-      newBtn.setInteractive({ useHandCursor: true });
-      newBtn.on('pointerdown', () => { AutosaveManager.clearLevel(); this.scene.start('Game'); });
+      this._resumable = resumable;
+      const bannerBg = this.add.graphics();
+      bannerBg.fillStyle(0x1a2030, 0.95);
+      bannerBg.fillRoundedRect(40, H - 130, W - 80, 90, 10);
+      this.add.text(W/2, H - 107, 'Resume level ' + resumable.levelId + ' - score ' + resumable.score, { fontSize: '14px', color: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
+      this.add.text(W/2, H - 84, 'Tap to RESUME  |  hold 2 s to start fresh', { fontSize: '12px', color: '#aaa' }).setOrigin(0.5);
+      let holdTimer = null;
+      this.input.on('pointerdown', function() {
+        holdTimer = setTimeout(function() {
+          AutosaveManager.clearLevel();
+          this.scene.start('Game');
+        }.bind(this), 2000);
+      }, this);
+      this.input.on('pointerup', function() {
+        clearTimeout(holdTimer);
+        this.scene.start('Game', { resumeFromSave: resumable });
+      }, this);
+    } else {
+      // No save — normal tap/space starts game
+      this.input.on('pointerdown', function() { if (!this._rewardOpen) this.scene.start('Game'); }, this);
+      this.input.keyboard.on('keydown-SPACE', function() { if (!this._rewardOpen) this.scene.start('Game'); }, this);
     }
-
-    // Guard: don't start game while reward popup or resume prompt is open
-    this.input.on('pointerdown', () => { if (!this._rewardOpen && !this._resumable) this.scene.start('Game'); });
-    this.input.keyboard.on('keydown-SPACE', () => { if (!this._rewardOpen && !this._resumable) this.scene.start('Game'); });
   }
 }
 
