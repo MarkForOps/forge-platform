@@ -2,6 +2,10 @@ import { useState, useEffect, useRef } from "react";
 import { ErrorRateWidget }      from "../components/monitoring/ErrorRateWidget";
 import { ExperimentResults }    from "../components/experiments/ExperimentResults";
 import { EventCalendar }        from "../components/liveops/EventCalendar";
+import { AchievementsConfig }   from "../components/achievements/AchievementsConfig";
+import { SupportInbox }         from "../components/support/SupportInbox";
+import { CollabPresence }       from "../components/studio/CollabPresence";
+import { VersionDiff }          from "../components/version/VersionDiff";
 import { Link, useParams } from "react-router-dom";
 import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
@@ -777,9 +781,19 @@ function PublishContentButton({ projectId }: { projectId: string }) {
     <div className="mt-3 pt-3 border-t border-gray-800">
       <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1.5">Live Content</p>
       {status && (
-        <p className="text-[11px] text-gray-500 mb-1.5">
-          Current: <span className="text-green-400">v{status.version}</span> &mdash; {new Date(status.publishedAt).toLocaleDateString()}
-        </p>
+        <div className="flex items-center justify-between mb-1.5">
+          <p className="text-[11px] text-gray-500">
+            Current: <span className="text-green-400">v{status.version}</span> &mdash; {new Date(status.publishedAt).toLocaleDateString()}
+          </p>
+          {status.version > 1 && (
+            <button
+              onClick={() => setDiffVersions({ from: status.version - 1, to: status.version })}
+              className="text-[11px] text-violet-400 hover:text-violet-300 underline-offset-2 hover:underline"
+            >
+              diff ↗
+            </button>
+          )}
+        </div>
       )}
       <button onClick={publish} disabled={publishing}
         className="flex items-center justify-center gap-2 w-full px-4 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white rounded-xl text-xs transition-colors">
@@ -798,7 +812,8 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [titleDraft, setTitleDraft]         = useState("");
   const [editingDesc, setEditingDesc]       = useState(false);
   const [descDraft, setDescDraft]           = useState("");
-  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard" | "health" | "experiments" | "liveops">("assets");
+  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard" | "health" | "experiments" | "liveops" | "achievements" | "support">("assets");
+  const [diffVersions, setDiffVersions]     = useState<{ from: number; to: number } | null>(null);
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -979,7 +994,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops"] as const).map(tab => (
+              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops", "achievements", "support"] as const).map(tab => (
                 <button key={tab} onClick={() => setRightTab(tab as any)}
                   className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
                   { tab === "assets"      ? "🎨 Art"
@@ -991,8 +1006,10 @@ function ExistingProjectStudio({ id }: { id: string }) {
                   : tab === "platforms"   ? "📱 Platforms"
                   : tab === "leaderboard"  ? "🏆 Leaderboard"
                   : tab === "health"       ? "❤️ Health"
-                  : tab === "experiments"  ? "🧪 A/B"
-                  :                         "📅 Events" }
+                  : tab === "experiments"   ? "🧪 A/B"
+                  : tab === "liveops"       ? "📅 Events"
+                  : tab === "achievements"  ? "🏆 Achieve"
+                  :                          "🎫 Support" }
                 </button>
               ))}
             </div>
@@ -1013,6 +1030,12 @@ function ExistingProjectStudio({ id }: { id: string }) {
             {rightTab === "health"       && <ErrorRateWidget     projectId={project.id} />}
             {rightTab === "experiments"  && <ExperimentResults   projectId={project.id} />}
             {rightTab === "liveops"      && <EventCalendar        projectId={project.id} />}
+            {rightTab === "achievements" && <AchievementsConfig   projectId={project.id} />}
+            {rightTab === "support"      && <SupportInbox         projectId={project.id} />}
+            {diffVersions && (
+              <VersionDiff projectId={project.id} fromVersion={diffVersions.from}
+                toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />
+            )}
 
             {isBuilding && (
               <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm border-t border-gray-800 pt-4">

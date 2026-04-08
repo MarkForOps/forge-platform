@@ -246,6 +246,71 @@ const QualityMgr = {
 };
 QualityMgr.bench();
 
+// ── ACHIEVEMENTS MANAGER (Spec 43) ───────────────────────────────────────────
+// Loads achievement definitions at boot, checks conditions each frame,
+// shows an unlock toast, and fires a RequestQueue submission.
+const AchievementsManager = {
+  _defs: [],
+  _earned: {},
+  _playerId: null,
+  init(playerId) {
+    this._playerId = playerId || ('anon_' + Math.random().toString(36).slice(2));
+    const api = window.FORGE_API_BASE || '';
+    const gid = window.FORGE_GAME_ID  || '';
+    if (!api || !gid) return;
+    fetch(api + '/achievements/' + gid)
+      .then(r => r.json())
+      .then(d => { this._defs = d.achievements || []; })
+      .catch(() => {});
+    try {
+      const saved = JSON.parse(localStorage.getItem('forge_earned_' + gid) || '{}');
+      this._earned = saved;
+    } catch { this._earned = {}; }
+  },
+  check(stats) {
+    for (const def of this._defs) {
+      if (this._earned[def.id]) continue;
+      const v = stats[def.condition] || 0;
+      if (v >= def.threshold) { this._unlock(def); }
+    }
+  },
+  _unlock(def) {
+    this._earned[def.id] = true;
+    try { localStorage.setItem('forge_earned_' + (window.FORGE_GAME_ID || ''), JSON.stringify(this._earned)); } catch {}
+    this._toast(def.icon + ' ' + def.name + ' unlocked!');
+    const api = window.FORGE_API_BASE || '';
+    const gid = window.FORGE_GAME_ID  || '';
+    if (api && gid) {
+      RequestQueue.enqueue(api + '/achievements/' + gid + '/unlock', 'POST', { achievementId: def.id, playerId: this._playerId });
+    }
+  },
+  _toast(msg) {
+    const div = document.createElement('div');
+    div.textContent = msg;
+    div.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#7b5cf0;color:#fff;padding:8px 18px;border-radius:24px;font-size:14px;font-weight:600;z-index:9999;pointer-events:none;transition:opacity 0.4s';
+    document.body.appendChild(div);
+    setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 400); }, 2800);
+  },
+};
+
+// ── FEEDBACK REPORTER (Spec 40) ───────────────────────────────────────────────
+// Provides submitFeedback(type, message, levelId) — called from pause UI.
+// Fire-and-forget via RequestQueue; fails silently if offline.
+const FeedbackReporter = {
+  submit(type, message, levelId) {
+    const api = window.FORGE_API_BASE || '';
+    const gid = window.FORGE_GAME_ID  || '';
+    if (!api || !gid || !message) return;
+    const deviceInfo = {
+      userAgent: navigator.userAgent,
+      screen: window.screen.width + 'x' + window.screen.height,
+      memory: String(navigator.deviceMemory || 'unknown'),
+      connection: (navigator.connection && navigator.connection.effectiveType) || 'unknown',
+    };
+    RequestQueue.enqueue(api + '/support/feedback', 'POST', { projectId: gid, type: type || 'other', message: String(message).slice(0, 2000), levelId: levelId || null, deviceInfo });
+  },
+};
+
 // ── DAILY REWARD ──────────────────────────────────────────────────────────────
 const DailyReward = {
   KEY: 'forge_daily',
@@ -738,7 +803,9 @@ class GameScene extends Phaser.Scene {
     // Coins
     for (const c of this.coins)
       if (!c.collected && Math.abs(this.pX + this.pW/2 - c.x) < c.r + 18 && Math.abs(this.pY + this.pH/2 - c.y) < c.r + 26) {
-        c.collected = true; this.score += 10; window.ForgeAudio && window.ForgeAudio.sfx('coin'); Haptics.collect();
+        c.collected = true; this.score += 10; this._coinsCollected = (this._coinsCollected || 0) + 1;
+        window.ForgeAudio && window.ForgeAudio.sfx('coin'); Haptics.collect();
+        AchievementsManager.check({ score_gte: this.score, coins_gte: this._coinsCollected });
       }
 
     // Enemies patrol + stomp detection

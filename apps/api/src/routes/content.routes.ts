@@ -150,4 +150,121 @@ router.post("/:projectId/publish-current", requireAuth, async (req, res, next) =
   } catch (err) { next(err); }
 });
 
+// ── VERSION DIFF (Spec 32) ────────────────────────────────────────────────────
+
+interface LevelChange {
+  levelId: number; type: "added" | "removed" | "modified";
+  summary: string; tileChanges?: number;
+  entityChanges?: { added: number; removed: number };
+}
+interface ContentDiff {
+  levelChanges: LevelChange[]; configChanges: string[];
+  stringChanges: string[]; totalChanges: number; summary: string;
+}
+
+function countTileChanges(a: number[][], b: number[][]): number {
+  let n = 0; const rows = Math.max(a?.length ?? 0, b?.length ?? 0);
+  for (let r = 0; r < rows; r++) {
+    const ra = a?.[r] ?? [], rb = b?.[r] ?? [];
+    const cols = Math.max(ra.length, rb.length);
+    for (let c = 0; c < cols; c++) if ((ra[c] ?? 0) !== (rb[c] ?? 0)) n++;
+  }
+  return n;
+}
+function countEntityChanges(a: {col:number;row:number}[], b: {col:number;row:number}[]) {
+  return {
+    added:   b.filter(bv => !a.some(av => av.col===bv.col && av.row===bv.row)).length,
+    removed: a.filter(av => !b.some(bv => av.col===bv.col && av.row===bv.row)).length,
+  };
+}
+function diffObjects(a: Record<string,unknown>, b: Record<string,unknown>): string[] {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+}
+function computeDiff(a: Record<string,unknown>, b: Record<string,unknown>): ContentDiff {
+  const la: {id:number;tiles:number[][];entities:{col:number;row:number}[]}[] = Array.isArray(a.levels) ? a.levels as never : [];
+  const lb: typeof la = Array.isArray(b.levels) ? b.levels as never : [];
+  const levelChanges: LevelChange[] = [];
+  for (let i = 0; i < Math.max(la.length, lb.length); i++) {
+    const lvA = la[i], lvB = lb[i];
+    if (!lvA && lvB) { levelChanges.push({ levelId: lvB.id, type: "added", summary: "New level added" }); continue; }
+    if (lvA && !lvB) { levelChanges.push({ levelId: lvA.id, type: "removed", summary: "Level removed" }); continue; }
+    if (lvA && lvB) {
+      const tiles = countTileChanges(lvA.tiles, lvB.tiles);
+      const ents  = countEntityChanges(lvA.entities ?? [], lvB.entities ?? []);
+      if (tiles > 0 || ents.added > 0 || ents.removed > 0) {
+        const parts = [];
+        if (tiles > 0)       parts.push(`${tiles} tile${tiles !== 1 ? "s" : ""} changed`);
+        if (ents.added > 0)  parts.push(`${ents.added} added`);
+        if (ents.removed > 0)parts.push(`${ents.removed} removed`);
+        levelChanges.push({ levelId: lvA.id, type: "modified", summary: parts.join(", "), tileChanges: tiles, entityChanges: ents });
+      }
+    }
+  }
+  const configChanges  = diffObjects((a.config  as Record<string,unknown>) ?? {}, (b.config  as Record<string,unknown>) ?? {});
+  const stringChanges  = diffObjects((a.strings as Record<string,unknown>) ?? {}, (b.strings as Record<string,unknown>) ?? {});
+  const mod = levelChanges.filter(l=>l.type==="modified").length;
+  const add = levelChanges.filter(l=>l.type==="added").length;
+  const rem = levelChanges.filter(l=>l.type==="removed").length;
+  const parts = [];
+  if (mod > 0) parts.push(`${mod} level${mod!==1?"s":""} modified`);
+  if (add > 0) parts.push(`${add} level${add!==1?"s":""} added`);
+  if (rem > 0) parts.push(`${rem} level${rem!==1?"s":""} removed`);
+  if (configChanges.length > 0) parts.push(`${configChanges.length} settings changed`);
+  return {
+    levelChanges, configChanges, stringChanges,
+    totalChanges: levelChanges.length + configChanges.length + stringChanges.length,
+    summary: parts.length > 0 ? parts.join(" · ") : "No changes detected",
+  };
+}
+
+/** GET /content/:projectId/diff?from=N&to=M */
+router.get("/:projectId/diff", requireAuth, async (req, res, next) => {
+  try {
+    const projectId = req.params.projectId as string;
+    const { from, to } = req.query as { from?: string; to?: string };
+    if (!from || !to) { res.status(400).json({ error: "from and to version numbers required" }); return; }
+    const [vA, vB] = await Promise.all([
+      (prisma.liveContent.findFirst as (o:object)=>Promise<Record<string,unknown>|null>)({ where: { projectId, version: parseInt(from) } }),
+      (prisma.liveContent.findFirst as (o:object)=>Promise<Record<string,unknown>|null>)({ where: { projectId, version: parseInt(to)   } }),
+    ]);
+    if (!vA || !vB) { res.status(404).json({ error: "Version not found" }); return; }
+    res.json({ diff: computeDiff(vA, vB), from: parseInt(from), to: parseInt(to) });
+  } catch (err) { next(err); }
+});
+
+// ── EDIT LOCKS (Spec 45) ──────────────────────────────────────────────────────
+
+/** POST /content/:projectId/lock/:resource — acquire a 5-min edit lock */
+router.post("/:projectId/lock/:resource", requireAuth, async (req, res) => {
+  const projectId = req.params.projectId as string;
+  const resource  = req.params.resource  as string;
+  const userId    = req.userId!;
+  const expiresAt = new Date(Date.now() + 5 * 60_000);
+  try {
+    const existing = await (prisma.editLock.findUnique as (o:object)=>Promise<{lockedBy:string;expiresAt:Date}|null>)({
+      where: { projectId_resource: { projectId, resource } },
+    });
+    if (existing && existing.lockedBy !== userId && existing.expiresAt > new Date()) {
+      const holder = await prisma.user.findUnique({ where: { id: existing.lockedBy }, select: { email: true } });
+      res.status(409).json({ locked: true, lockedBy: holder?.email ?? "another user", expiresAt: existing.expiresAt });
+      return;
+    }
+    await (prisma.editLock.upsert as (o:object)=>Promise<unknown>)({
+      where: { projectId_resource: { projectId, resource } },
+      create: { projectId, resource, lockedBy: userId, expiresAt },
+      update: { lockedBy: userId, expiresAt },
+    });
+    res.json({ acquired: true, expiresAt });
+  } catch { res.status(500).json({ error: "Lock acquisition failed" }); }
+});
+
+/** DELETE /content/:projectId/lock/:resource — release lock */
+router.delete("/:projectId/lock/:resource", requireAuth, async (req, res) => {
+  await (prisma.editLock.deleteMany as (o:object)=>Promise<unknown>)({
+    where: { projectId: req.params.projectId as string, resource: req.params.resource as string, lockedBy: req.userId! },
+  });
+  res.json({ released: true });
+});
+
 export { router as contentRouter };

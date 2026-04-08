@@ -22,9 +22,12 @@ import { leaderboardRouter } from "./routes/leaderboard.routes";
 import { storeRouter }       from "./routes/store.routes";
 import { exportRouter }      from "./routes/export.routes";
 import { privacyRouter }      from "./routes/privacy.routes";
-import { experimentsRouter } from "./routes/experiments.routes";
-import { liveopsRouter }     from "./routes/liveops.routes";
-import { pushRouter }        from "./routes/push.routes";
+import { experimentsRouter }  from "./routes/experiments.routes";
+import { liveopsRouter }      from "./routes/liveops.routes";
+import { pushRouter }         from "./routes/push.routes";
+import { achievementsRouter } from "./routes/achievements.routes";
+import { supportRouter }      from "./routes/support.routes";
+import { teamsRouter }        from "./routes/teams.routes";
 import { errorHandler }   from "./middleware/errorHandler";
 import { rateLimit }      from "./middleware/rateLimit";
 import { startLiveOpsWorker } from "./workers/liveops.worker";
@@ -79,6 +82,9 @@ export function createApp() {
   app.use("/experiments",    experimentsRouter);
   app.use("/projects/:projectId/liveops", liveopsRouter);
   app.use("/push",           pushRouter);
+  app.use("/achievements",   achievementsRouter);
+  app.use("/support",        supportRouter);
+  app.use("/teams",          teamsRouter);
 
   // Start background workers
   startLiveOpsWorker();

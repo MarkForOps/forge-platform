@@ -474,6 +474,109 @@ model LiveOpsEvent {
   @@index([projectId, isActive])
 }
 
+// ─────────────────────────────────────────────
+// ACHIEVEMENTS (Spec 43)
+// ─────────────────────────────────────────────
+
+model Achievement {
+  id          String   @id @default(cuid())
+  projectId   String
+  name        String                          // "Coin Collector"
+  description String
+  icon        String   @default("🏆")
+  condition   String                          // "score_gte" | "coins_gte" | "levels_gte"
+  threshold   Int      @default(1)
+  points      Int      @default(10)
+  createdAt   DateTime @default(now())
+
+  earned      PlayerAchievement[]
+
+  @@index([projectId])
+}
+
+model PlayerAchievement {
+  id            String      @id @default(cuid())
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  playerId      String
+  earnedAt      DateTime    @default(now())
+
+  @@unique([achievementId, playerId])
+  @@index([playerId])
+}
+
+// ─────────────────────────────────────────────
+// PLAYER SUPPORT (Spec 40)
+// ─────────────────────────────────────────────
+
+model SupportTicket {
+  id         String   @id @default(cuid())
+  projectId  String
+  type       String                          // bug | suggestion | other
+  message    String
+  levelId    Int?
+  deviceInfo Json
+  status     String   @default("open")       // open | acknowledged | resolved
+  createdAt  DateTime @default(now())
+
+  @@index([projectId, status])
+  @@index([projectId, createdAt])
+}
+
+// ─────────────────────────────────────────────
+// TEAM COLLABORATION (Spec 45)
+// ─────────────────────────────────────────────
+
+model Team {
+  id        String       @id @default(cuid())
+  name      String
+  ownerId   String
+  plan      String       @default("STUDIO")
+  createdAt DateTime     @default(now())
+
+  members   TeamMember[]
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId    String
+  role      String   @default("editor")     // owner | admin | editor | viewer
+  joinedAt  DateTime @default(now())
+  invitedBy String
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+model TeamInvite {
+  id        String    @id @default(cuid())
+  teamId    String
+  email     String
+  role      String    @default("editor")
+  token     String    @unique @default(cuid())
+  expiresAt DateTime
+  usedAt    DateTime?
+  invitedBy String
+  createdAt DateTime  @default(now())
+
+  @@index([token])
+  @@index([email])
+}
+
+model EditLock {
+  id        String   @id @default(cuid())
+  projectId String
+  resource  String                           // "level-{N}" | "config" | "strings"
+  lockedBy  String
+  lockedAt  DateTime @default(now())
+  expiresAt DateTime
+
+  @@unique([projectId, resource])
+  @@index([projectId])
+}
+
 model StripeConnectAccount {
   id                 String   @id @default(cuid())
   userId             String   @unique
