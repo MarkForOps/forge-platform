@@ -48,8 +48,13 @@ export function AdminDashboard() {
       ]);
       setStats(sr.data);
       setPending(pr.data.pending ?? []);
-    } catch {
-      setError("Access denied or admin API unavailable.");
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 403 || status === 401) {
+        setError("Access denied — set ADMIN_EMAIL=your@email.com in apps/api/.env (must match your login email), then restart the API server.");
+      } else {
+        setError("Admin API unavailable — is the API server running?");
+      }
     } finally { setLoading(false); }
   }
 
