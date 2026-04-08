@@ -186,14 +186,18 @@ function SpriteSlot({ projectId, entity, pose, sprites, onUploaded }: {
   const [preview, setPreview]     = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // Special-case: background entity uses legacy route
+  // Only build a URL if the sprite was actually saved to the DB.
+  // Never eagerly hit the API for slots that haven't been uploaded yet —
+  // that causes a flood of 404s on every Art-tab render.
+  const storedUrl = sprites[entity]?.[pose]?.url ?? null;
   const legacyUrl =
-    entity === "background" && pose === "layer1"
+    storedUrl ? null  // db url wins
+    : entity === "background" && pose === "layer1"
       ? api.spriteUrl(projectId, "background", "layer1")
       : entity === "player" && pose === "idle"
         ? `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/projects/${projectId}/pipeline/user-art`
-        : null;
-  const currentUrl = sprites[entity]?.[pose]?.url || legacyUrl || api.spriteUrl(projectId, entity, pose);
+        : null;   // no upload yet — don't fire a request
+  const currentUrl = storedUrl ?? legacyUrl;
 
   const handleFile = async (file: File) => {
     setPreview(URL.createObjectURL(file));
@@ -218,8 +222,10 @@ function SpriteSlot({ projectId, entity, pose, sprites, onUploaded }: {
         <div className="w-full h-20 rounded-lg border border-gray-700 bg-gray-950 overflow-hidden flex items-center justify-center group-hover:border-violet-500/60 transition-colors">
           {preview
             ? <img src={preview} alt={pose} className="w-full h-full object-contain" />
-            : <img src={currentUrl} alt={pose} className="w-full h-full object-contain"
-                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />}
+            : currentUrl
+              ? <img src={currentUrl} alt={pose} className="w-full h-full object-contain"
+                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+              : <span className="text-gray-700 text-[10px]">+ upload</span>}
           <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1 rounded-lg">
             {uploading
               ? <Loader2 className="w-4 h-4 text-white animate-spin" />
