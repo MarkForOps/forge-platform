@@ -8,14 +8,26 @@ import { requireAuth } from "../middleware/auth.middleware";
 
 export const adminRouter = Router();
 
-// Simple admin guard — in production use a proper role on User model
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const userEmail  = (req as Request & { userEmail?: string }).userEmail;
-  if (!adminEmail || !userEmail || userEmail !== adminEmail) {
+// Simple admin guard — looks up the authenticated user's email and compares
+// it to ADMIN_EMAIL in .env (requireAuth must run first to set req.userId).
+async function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim();
+  if (!adminEmail) {
+    res.status(403).json({ error: "ADMIN_EMAIL not configured on the server" }); return;
+  }
+  const userId = (req as any).userId as string | undefined;
+  if (!userId) {
     res.status(403).json({ error: "Admin access required" }); return;
   }
-  next();
+  try {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!user || user.email !== adminEmail) {
+      res.status(403).json({ error: "Admin access required" }); return;
+    }
+    next();
+  } catch {
+    res.status(500).json({ error: "Admin check failed" });
+  }
 }
 
 /** GET /admin/stats — platform-wide aggregate metrics */

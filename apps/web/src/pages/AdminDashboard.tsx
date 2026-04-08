@@ -79,7 +79,7 @@ export function AdminDashboard() {
       </div>
 
       <div className="max-w-6xl mx-auto px-6 py-6 space-y-6">
-        {stats && (
+        {stats?.users && (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             <StatCard icon={Users}        label="Total Users"      value={stats.users.total}        sub={`+${stats.users.newThisWeek} this week`}          color="violet" />
             <StatCard icon={Gamepad2}     label="Published Games"  value={stats.projects.published} sub={`${stats.projects.total} total projects`}          color="green" />
