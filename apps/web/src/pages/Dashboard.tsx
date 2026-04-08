@@ -64,7 +64,12 @@ function ProjectCard({ project, onDelete }: { project: Project; onDelete: (id: s
   const navigate = useNavigate();
   const isReady    = project.status === "READY" || project.status === "PUBLISHED";
   const isBuilding = project.status === "BUILDING";
-  const thumbUrl   = `${API_BASE}/projects/${project.id}/pipeline/thumbnail`;
+  // Only attempt to load a thumbnail for projects that have completed a build.
+  // Other statuses won't have a thumbnail on disk yet, causing noisy 404s.
+  const [thumbErr, setThumbErr]  = useState(false);
+  const thumbUrl = isReady && !thumbErr
+    ? `${API_BASE}/projects/${project.id}/pipeline/thumbnail`
+    : null;
   const [copied, setCopied] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -117,8 +122,10 @@ function ProjectCard({ project, onDelete }: { project: Project; onDelete: (id: s
           {/* Game icon thumbnail */}
           <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center"
             style={{ background: "var(--forge-surface-2)", border: "1px solid var(--forge-border)" }}>
-            <img src={thumbUrl} alt="" className="w-full h-full object-cover"
-              onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+            {thumbUrl && (
+              <img src={thumbUrl} alt="" className="w-full h-full object-cover"
+                onError={() => setThumbErr(true)} />
+            )}
             <Gamepad2 className="w-4 h-4 absolute opacity-30" style={{ color: "var(--forge-text-3)" }} />
           </div>
 
@@ -145,8 +152,10 @@ function ProjectCard({ project, onDelete }: { project: Project; onDelete: (id: s
         {/* ── Full thumbnail strip ─────────────────────────────────────── */}
         <div className="w-full h-28 rounded-xl overflow-hidden mb-3 relative"
           style={{ background: "var(--forge-surface-2)" }}>
-          <img src={thumbUrl} alt={project.title} className="w-full h-full object-cover"
-            onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+          {thumbUrl && (
+            <img src={thumbUrl} alt={project.title} className="w-full h-full object-cover"
+              onError={() => setThumbErr(true)} />
+          )}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <Gamepad2 className="w-7 h-7 opacity-10" />
           </div>
