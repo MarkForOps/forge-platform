@@ -1096,8 +1096,31 @@ class WinScene extends Phaser.Scene {
     // TODO: themed victory celebration
     this.add.text(W/2, 260, 'YOU WIN!!!', { fontSize:'42px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
     this.add.text(W/2, 340, 'Score: ' + this.score, { fontSize:'28px', color:'#fff' }).setOrigin(0.5);
-    this.add.text(W/2, 460, 'Tap to Play Again', { fontSize:'22px', color:'#aaa' }).setOrigin(0.5);
-    this.input.on('pointerdown', () => this.scene.start('Game'));
+    // Share button (Spec 48 — Social Sharing)
+    const shareBtn = this.add.text(W/2, 410, '📤 Share Score', {
+      fontSize: '18px', color: '#7b5cf0', fontStyle: 'bold',
+      backgroundColor: '#1a1a1d', padding: { x: 16, y: 8 },
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    shareBtn.on('pointerover',  () => shareBtn.setStyle({ color: '#a78bfa' }));
+    shareBtn.on('pointerout',   () => shareBtn.setStyle({ color: '#7b5cf0' }));
+    shareBtn.on('pointerdown',  () => {
+      const text = 'I scored ' + this.score + ' on ' + (window.FORGE_GAME_TITLE || 'Forge Game') + '! Can you beat it?';
+      const url  = window.location.href;
+      if (navigator.share) {
+        navigator.share({ title: window.FORGE_GAME_TITLE || 'Forge Game', text, url }).catch(() => {});
+      } else {
+        navigator.clipboard && navigator.clipboard.writeText(text + ' ' + url).then(() => {
+          shareBtn.setText('✅ Link Copied!');
+          this.time.delayedCall(2000, () => shareBtn.setText('📤 Share Score'));
+        });
+      }
+    });
+
+    this.add.text(W/2, 470, 'Tap anywhere to Play Again', { fontSize:'18px', color:'#aaa' }).setOrigin(0.5);
+    this.input.on('pointerdown', (_p: any, _go: any, _ge: any, evt: any) => {
+      if (evt && evt.gameObject === shareBtn) return; // don't restart if share was tapped
+      this.scene.start('Game');
+    });
   }
 }
 

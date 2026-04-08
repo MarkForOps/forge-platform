@@ -21,9 +21,13 @@ import { contentRouter }     from "./routes/content.routes";
 import { leaderboardRouter } from "./routes/leaderboard.routes";
 import { storeRouter }       from "./routes/store.routes";
 import { exportRouter }      from "./routes/export.routes";
-import { privacyRouter }     from "./routes/privacy.routes";
+import { privacyRouter }      from "./routes/privacy.routes";
+import { experimentsRouter } from "./routes/experiments.routes";
+import { liveopsRouter }     from "./routes/liveops.routes";
+import { pushRouter }        from "./routes/push.routes";
 import { errorHandler }   from "./middleware/errorHandler";
 import { rateLimit }      from "./middleware/rateLimit";
+import { startLiveOpsWorker } from "./workers/liveops.worker";
 
 export function createApp() {
   const app = express();
@@ -71,7 +75,13 @@ export function createApp() {
   app.use("/leaderboard", leaderboardRouter);
   app.use("/projects",    storeRouter);
   app.use("/projects",    exportRouter);
-  app.use("/privacy",     privacyRouter);
+  app.use("/privacy",        privacyRouter);
+  app.use("/experiments",    experimentsRouter);
+  app.use("/projects/:projectId/liveops", liveopsRouter);
+  app.use("/push",           pushRouter);
+
+  // Start background workers
+  startLiveOpsWorker();
 
   app.get("/health", (_req, res) => res.json({ status: "ok", ts: new Date().toISOString() }));
   app.get("/.well-known/appspecific/com.chrome.devtools.json", (_req, res) => res.json({}));

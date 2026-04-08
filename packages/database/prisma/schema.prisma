@@ -299,6 +299,7 @@ model PlayerAccount {
 
   scores      LeaderboardEntry[]
   saveData    PlayerSaveData?
+  fcmToken    String?            // FCM device token for server-sent push (Spec 48)
 
   @@unique([projectId, externalId, provider])
   @@index([projectId])
@@ -414,6 +415,63 @@ model RevenueEvent {
 
   @@index([userId, paidOut])
   @@index([projectId])
+}
+
+// ─────────────────────────────────────────────
+// A/B EXPERIMENTS (Spec 39)
+// ─────────────────────────────────────────────
+
+model Experiment {
+  id            String   @id @default(cuid())
+  projectId     String
+  name          String                         // "Level 5 difficulty test"
+  description   String?
+  status        String   @default("draft")     // draft | running | complete | stopped
+  variantA      Json                           // Control config
+  variantB      Json                           // Test config
+  splitPercent  Int      @default(50)          // % of players in variant B
+  startedAt     DateTime?
+  endedAt       DateTime?
+  winnerVariant String?                        // "A" | "B" | null
+  createdBy     String
+  createdAt     DateTime @default(now())
+
+  assignments   ExperimentAssignment[]
+
+  @@index([projectId, status])
+}
+
+model ExperimentAssignment {
+  id           String     @id @default(cuid())
+  experimentId String
+  experiment   Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  playerId     String
+  variant      String                          // "A" | "B"
+  assignedAt   DateTime   @default(now())
+
+  @@unique([experimentId, playerId])
+  @@index([experimentId, variant])
+}
+
+// ─────────────────────────────────────────────
+// LIVEOPS EVENTS (Spec 38)
+// ─────────────────────────────────────────────
+
+model LiveOpsEvent {
+  id           String   @id @default(cuid())
+  projectId    String
+  name         String                          // "Halloween Update"
+  description  String?
+  type         String                          // "seasonal" | "challenge" | "limited-time"
+  startsAt     DateTime
+  endsAt       DateTime
+  contentPatch Json                            // Partial content to activate during event
+  isActive     Boolean  @default(false)
+  createdBy    String
+  createdAt    DateTime @default(now())
+
+  @@index([projectId, startsAt])
+  @@index([projectId, isActive])
 }
 
 model StripeConnectAccount {
