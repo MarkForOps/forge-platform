@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { SignIn } from './pages/SignIn'
 import { SignUp } from './pages/SignUp'
 import { Dashboard } from './pages/Dashboard'
@@ -14,7 +14,7 @@ import { Legal }        from './pages/Legal'
 import { ConsentGate }  from './components/consent/ConsentGate'
 import { ConsentManager } from './lib/consentManager'
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth()
   if (isLoading) return (
     <div className="min-h-screen bg-gray-950 flex items-center justify-center">
