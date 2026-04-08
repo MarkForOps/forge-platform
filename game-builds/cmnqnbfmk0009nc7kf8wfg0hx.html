@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Surreal Sea Swap</title>
+  
+  <!-- Open Graph -->
+  <meta property="og:type"        content="website">
+  <meta property="og:url"         content="http://localhost:3000/games/cmnqnbfmk0009nc7kf8wfg0hx">
+  <meta property="og:title"       content="Surreal Sea Swap">
+  
+  <meta property="og:image"       content="http://localhost:3000/projects/cmnqnbfmk0009nc7kf8wfg0hx/pipeline/background">
+  <!-- Twitter Card -->
+  <meta name="twitter:card"        content="summary_large_image">
+  <meta name="twitter:title"       content="Surreal Sea Swap">
+  
+  <meta name="twitter:image"       content="http://localhost:3000/projects/cmnqnbfmk0009nc7kf8wfg0hx/pipeline/background">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+    body { display: flex; justify-content: center; align-items: center; }
+    canvas {
+      display: block;
+      width: min(100vw, calc(100vh * 480 / 800)) !important;
+      height: min(100vh, calc(100vw * 800 / 480)) !important;
+      image-rendering: crisp-edges;
+    }
+  </style>
+</head>
+<body>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+  <!-- Forge globals: bg url, analytics, score overlay, levels url -->
+  <script>
+window.FORGE_BG_URL = 'http://localhost:3000/projects/cmnqnbfmk0009nc7kf8wfg0hx/pipeline/background';
+window.FORGE_SPRITES = {};
+window.FORGE_AUDIO  = {"music":null,"sfx":{}};
+window.FORGE_LEVELS_URL = 'http://localhost:3000/games/cmnqnbfmk0009nc7kf8wfg0hx/levels';
+window.FORGE_LEVEL_DATA = null;
+window.FORGE_PACING_CONFIG = {};
+// DeviceAdapter — ensure Phaser scale mode is set correctly
+window.FORGE_SCALE_MODE = typeof Phaser !== 'undefined' ? Phaser.Scale.NONE : 0;
+window.FORGE_VIRTUAL_W  = 480;
+window.FORGE_VIRTUAL_H  = 800;
+window.ForgeAnalytics = (function(){
+  var API = 'http://localhost:3000/analytics/events';
+  return { event: function(n,d){ fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:'cmnqnbfmk0009nc7kf8wfg0hx',event:n,data:d||{}})}).catch(function(){}); } };
+})();
+window.ForgeAnalytics.event('session_start',{ts:Date.now()});
+
+// ── FORGE SCORE + LEADERBOARD OVERLAY ────────────────────────
+(function(){
+  var SCORE_API = 'http://localhost:3000/scores/cmnqnbfmk0009nc7kf8wfg0hx';
+  var PUBLIC_URL = 'http://localhost:3000/games/cmnqnbfmk0009nc7kf8wfg0hx';
+
+  /* ---- overlay styles (injected once) ---- */
+  var style = document.createElement('style');
+  style.textContent = [
+    '#forge-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:9999;font-family:system-ui,sans-serif;align-items:center;justify-content:center;}',
+    '#forge-overlay.show{display:flex;}',
+    '#forge-box{background:#111827;border:1px solid #374151;border-radius:16px;padding:28px 32px;width:min(420px,92vw);color:#f9fafb;text-align:center;}',
+    '#forge-box h2{margin:0 0 4px;font-size:26px;font-weight:800;}',
+    '#forge-box .fg-score{font-size:42px;font-weight:900;color:#a78bfa;margin:8px 0 20px;}',
+    '#forge-box input{width:100%;box-sizing:border-box;background:#1f2937;border:1px solid #374151;border-radius:8px;color:#fff;padding:10px 14px;font-size:15px;margin-bottom:14px;outline:none;}',
+    '#forge-box input:focus{border-color:#7c3aed;}',
+    '#forge-box .fg-btn{display:inline-block;padding:10px 22px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;border:none;margin:4px;}',
+    '.fg-primary{background:#7c3aed;color:#fff;} .fg-primary:hover{background:#6d28d9;}',
+    '.fg-secondary{background:#1f2937;color:#9ca3af;border:1px solid #374151 !important;} .fg-secondary:hover{color:#fff;}',
+    '#forge-lb{margin-top:16px;text-align:left;max-height:220px;overflow-y:auto;}',
+    '#forge-lb h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6b7280;margin:0 0 8px;}',
+    '.fg-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #1f2937;font-size:13px;}',
+    '.fg-rank{width:22px;color:#4b5563;font-weight:700;} .fg-name{flex:1;} .fg-pts{color:#a78bfa;font-weight:700;}',
+    '.fg-you{background:#1e1b4b;border-radius:6px;padding:2px 6px;}',
+    '#forge-share{margin-top:14px;font-size:12px;color:#6b7280;}',
+    '#forge-share a{color:#7c3aed;text-decoration:none;} #forge-share a:hover{text-decoration:underline;}',
+  ].join('');
+  document.head.appendChild(style);
+
+  /* ---- overlay DOM ---- */
+  var overlay = document.createElement('div'); overlay.id = 'forge-overlay';
+  overlay.innerHTML = '<div id="forge-box">'
+    + '<h2 id="fg-title">Game Over</h2>'
+    + '<div class="fg-score" id="fg-score">0</div>'
+    + '<input id="fg-name" placeholder="Your name (optional)" maxlength="32"/>'
+    + '<div><button class="fg-btn fg-primary" id="fg-submit">Submit Score</button>'
+    + '<button class="fg-btn fg-secondary" id="fg-again">Play Again</button></div>'
+    + '<div id="forge-lb"><h3>Top Scores</h3><div id="fg-rows">Loading…</div></div>'
+    + '<div id="forge-share">Share this game: <a id="fg-link" href="' + PUBLIC_URL + '" target="_blank">' + PUBLIC_URL + '</a></div>'
+    + '</div>';
+  document.body.appendChild(overlay);
+
+  var submitted = false;
+
+  function loadBoard(myName) {
+    fetch(SCORE_API).then(function(r){return r.json();}).then(function(rows){
+      var html = '';
+      rows.forEach(function(r,i){
+        var you = myName && r.playerName === myName;
+        html += '<div class="fg-row' + (you?' fg-you':'') + '">'
+          + '<span class="fg-rank">' + (i+1) + '</span>'
+          + '<span class="fg-name">' + r.playerName + '</span>'
+          + '<span class="fg-pts">' + r.score.toLocaleString() + '</span>'
+          + '</div>';
+      });
+      document.getElementById('fg-rows').innerHTML = html || '<div style="color:#4b5563;font-size:13px">No scores yet — be first!</div>';
+    }).catch(function(){ document.getElementById('fg-rows').innerHTML = ''; });
+  }
+
+  document.getElementById('fg-submit').addEventListener('click', function(){
+    if (submitted) return;
+    var name = (document.getElementById('fg-name').value || 'Anonymous').trim();
+    var score = parseInt(document.getElementById('fg-score').textContent.replace(/,/g,'')) || 0;
+    submitted = true;
+    this.textContent = 'Saved!';
+    this.disabled = true;
+    window.ForgeAnalytics.event('score_submit', {score: score});
+    fetch(SCORE_API, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({playerName:name,score:score})})
+      .then(function(){ loadBoard(name); }).catch(function(){});
+  });
+
+  document.getElementById('fg-again').addEventListener('click', function(){
+    overlay.classList.remove('show');
+    if (window._forgeRestartFn) window._forgeRestartFn();
+  });
+
+  window.ForgeScore = {
+    /** Call from game-over scene: ForgeScore.show(score, title?) */
+    show: function(score, title) {
+      submitted = false;
+      document.getElementById('fg-score').textContent = (score||0).toLocaleString();
+      document.getElementById('fg-title').textContent = title || 'Game Over';
+      document.getElementById('fg-submit').textContent = 'Submit Score';
+      document.getElementById('fg-submit').disabled = false;
+      document.getElementById('fg-rows').textContent = 'Loading…';
+      document.getElementById('fg-name').value = '';
+      overlay.classList.add('show');
+      loadBoard(null);
+      window.ForgeAnalytics.event('game_over', {score: score});
+    },
+    /** Legacy: submit without overlay */
+    submit: function(name, score) {
+      fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({playerName:name,score:score})}).catch(function(){});
+    },
+    load: function(cb) {
+      fetch(SCORE_API).then(function(r){return r.json();}).then(cb).catch(function(){});
+    },
+    /** Register the game's restart function so "Play Again" works */
+    onRestart: function(fn) { window._forgeRestartFn = fn; },
+  };
+})();
+// ─────────────────────────────────────────────────────────────
+
+// ── FORGE AUDIO (background music + SFX) ─────────────────────
+window.ForgeAudio = (function() {
+  var A = window.FORGE_AUDIO || {};
+  var _music = null;
+  var _started = false;
+  var _sfx = {};
+  function mkAudio(url) { var a = new Audio(url); a.crossOrigin = 'anonymous'; return a; }
+  if (A.music) {
+    _music = mkAudio(A.music);
+    _music.loop = true;
+    _music.volume = 0.35;
+    var onInteract = function() {
+      if (!_started) { _started = true; _music.play().catch(function(){}); }
+    };
+    document.addEventListener('click',      onInteract, { passive: true });
+    document.addEventListener('touchstart', onInteract, { passive: true });
+    document.addEventListener('keydown',    onInteract, { passive: true });
+  }
+  return {
+    startMusic:  function() { if (_music && !_started) { _started = true; _music.play().catch(function(){}); } },
+    stopMusic:   function() { if (_music) { _music.pause(); _music.currentTime = 0; _started = false; } },
+    pauseMusic:  function() { if (_music) _music.pause(); },
+    resumeMusic: function() { if (_music && _started) _music.play().catch(function(){}); },
+    sfx: function(name) {
+      var url = A.sfx && A.sfx[name];
+      if (!url) return;
+      try {
+        if (!_sfx[name]) _sfx[name] = mkAudio(url);
+        var s = _sfx[name].cloneNode(); s.volume = 0.65; s.play().catch(function(){});
+      } catch(_e) {}
+    },
+  };
+})();
+// ─────────────────────────────────────────────────────────────
+</script>
+  <!-- Virtual gamepad: injects D-pad buttons on touch devices, sets window.__FORGE_PAD -->
+  <script>
+// ── VIRTUAL GAMEPAD (touch devices only) ─────────────────────────────────────
+window.__FORGE_PAD = { left: false, right: false, jump: false };
+(function() {
+  if (!('ontouchstart' in window)) return;
+  var pad = window.__FORGE_PAD;
+  var s = document.createElement('style');
+  s.textContent = [
+    '#fg-pad{position:fixed;bottom:0;left:0;right:0;height:130px;',
+    'display:flex;justify-content:space-between;align-items:flex-end;',
+    'padding:0 24px 24px;z-index:999;pointer-events:none;}',
+    '#fg-pad-dirs{display:flex;gap:10px;}',
+    '.fg-pad-btn{width:70px;height:70px;border-radius:50%;',
+    'background:rgba(255,255,255,0.18);border:2.5px solid rgba(255,255,255,0.45);',
+    'display:flex;align-items:center;justify-content:center;',
+    'font-size:26px;color:rgba(255,255,255,0.85);',
+    'pointer-events:all;touch-action:none;user-select:none;',
+    '-webkit-tap-highlight-color:transparent;transition:background 0.08s;}',
+    '.fg-pad-btn.active{background:rgba(255,255,255,0.38);}',
+  ].join('');
+  document.head.appendChild(s);
+  var el = document.createElement('div');
+  el.id = 'fg-pad';
+  el.innerHTML = '<div id="fg-pad-dirs">'
+    + '<div class="fg-pad-btn" id="fg-btn-left">&#9664;</div>'
+    + '<div class="fg-pad-btn" id="fg-btn-right">&#9654;</div>'
+    + '</div>'
+    + '<div class="fg-pad-btn" id="fg-btn-jump">&#9650;</div>';
+  document.body.appendChild(el);
+  function bind(id, key) {
+    var b = document.getElementById(id);
+    function on(e) { e.preventDefault(); e.stopPropagation(); pad[key]=true;  b.classList.add('active'); }
+    function off(e){ e.preventDefault(); e.stopPropagation(); pad[key]=false; b.classList.remove('active'); }
+    b.addEventListener('touchstart',  on,  {passive:false});
+    b.addEventListener('touchend',    off, {passive:false});
+    b.addEventListener('touchcancel', off, {passive:false});
+  }
+  bind('fg-btn-left',  'left');
+  bind('fg-btn-right', 'right');
+  bind('fg-btn-jump',  'jump');
+})();
+// ─────────────────────────────────────────────────────────────────────────────
+</script>
+  <!-- Level pre-fetch (top-level await in ES module) then game code -->
+  <script type="module">
+if (window.FORGE_LEVELS_URL) {
+  try {
+    const _r = await fetch(window.FORGE_LEVELS_URL);
+    const _lvls = await _r.json();
+    window.FORGE_LEVEL_DATA = Array.isArray(_lvls) && _lvls.length > 0 ? _lvls : null;
+  } catch(_e) { window.FORGE_LEVEL_DATA = null; }
+}
+const W = 480, H = 800;
+const COLS = 7, ROWS = 8, TS = 52; // tile size
+const GRID_X = (W - COLS * TS) / 2;
+const GRID_Y = 130;
+
+// TODO: choose 5 colours that match the GDD artStyle
+const COLORS = ['#32dbc6','#fa5eb0','#f8e719','#76fff2','#493c87'];
+const COLOR_NUMS = COLORS.map(c => parseInt(c.replace('#',''), 16));
+const EMPTY = -1;
+
+// ── DAILY REWARD ──────────────────────────────────────────────────────────────
+const DailyReward = {
+  KEY: 'forge_daily',
+  REWARDS: [
+    { day:1, label:'50 coins',      coins:50  },
+    { day:2, label:'100 coins',     coins:100 },
+    { day:3, label:'+5 moves',      coins:0   },
+    { day:4, label:'150 coins',     coins:150 },
+    { day:5, label:'200 coins',     coins:200 },
+    { day:6, label:'+10 moves',     coins:0   },
+    { day:7, label:'Bonus round! 🎉',coins:0  },
+  ],
+  check() {
+    const s = this._s(); const now = Date.now();
+    if (!s.lastClaim) return this.REWARDS[0];
+    const d = Math.floor((now - s.lastClaim) / 86400000);
+    if (d < 1) return null;
+    return this.REWARDS[(d === 1 ? (s.streakDay % 7) + 1 : 1) - 1];
+  },
+  claim() {
+    const r = this.check(); if (!r) return null;
+    const day = this.REWARDS.indexOf(r) + 1;
+    localStorage.setItem(this.KEY, JSON.stringify({ lastClaim: Date.now(), streakDay: day }));
+    return r;
+  },
+  _s() { try { return JSON.parse(localStorage.getItem(this.KEY)||'{}'); } catch { return {}; } },
+};
+
+// ── COLD OPEN (first-launch only) ─────────────────────────────────────────────
+class ColdOpenScene extends Phaser.Scene {
+  constructor() { super('ColdOpen'); }
+  create() {
+    if (localStorage.getItem('forge_cold_open_seen')) { this.scene.start('Menu'); return; }
+    localStorage.setItem('forge_cold_open_seen', '1');
+    this.cameras.main.setBackgroundColor('#0f0f1a');
+    this._t = 0; this._phase = 'fade-in'; this._hasSkip = false;
+    this.overlay = this.add.graphics().setDepth(15);
+
+    this.titleTxt = this.add.text(W/2, H*0.30, 'A new puzzle adventure begins...', {
+      fontSize:'22px', color:'#fff', fontStyle:'italic', wordWrap:{ width:300 }, align:'center'
+    }).setOrigin(0.5).setAlpha(0).setDepth(10);
+
+    // Gem preview tiles
+    this._gems = [];
+    for (let i = 0; i < 7; i++) {
+      const g = this.add.graphics().setDepth(5);
+      this._gems.push({ gfx:g, x:42+i*60, y:-40, color:COLOR_NUMS[i%5] });
+    }
+
+    this._startTxt = this.add.text(W/2, H*0.70, 'TAP TO START', {
+      fontSize:'24px', color:'#f39c12', fontStyle:'bold'
+    }).setOrigin(0.5).setAlpha(0).setDepth(20);
+    this._skipTxt = this.add.text(W-20, H-20, 'Skip →', {
+      fontSize:'13px', color:'rgba(255,255,255,0.4)'
+    }).setOrigin(1,1).setAlpha(0).setDepth(20);
+
+    this.input.on('pointerdown', () => this._end());
+    this.input.keyboard.on('keydown-SPACE', () => this._end());
+  }
+  _end() { this.scene.start('Menu'); }
+  update(_, delta) {
+    this._t += delta / 1000;
+    if (this._phase === 'fade-in' && this._t > 1.5) this._phase = 'gems';
+    if (this._phase === 'gems'    && this._t > 3.5) this._phase = 'prompt';
+    if (this._phase === 'prompt'  && this._t > 9.0) this._end();
+    if (!this._hasSkip && this._t > 2.5) { this._hasSkip = true; this._skipTxt.setAlpha(1); }
+
+    const showGems = this._phase === 'gems' || this._phase === 'prompt';
+    this.titleTxt.setAlpha(showGems ? Math.min(1, (this._t - 1.5) / 0.6) : 0);
+    this._startTxt.setAlpha(this._phase === 'prompt' ? 0.7 + 0.3*Math.sin(this._t*3) : 0);
+
+    for (const gem of this._gems) {
+      gem.gfx.clear();
+      if (showGems) {
+        const ty = H*0.52 + 30*Math.sin(this._t*1.5 + gem.x*0.05);
+        gem.gfx.fillStyle(gem.color); gem.gfx.fillRoundedRect(gem.x-20, ty-20, 40, 40, 8);
+      }
+    }
+    this.overlay.clear();
+    if (this._phase === 'fade-in') {
+      this.overlay.fillStyle(0x000000, Math.max(0, 1 - this._t/1.5));
+      this.overlay.fillRect(0, 0, W, H);
+    }
+  }
+}
+
+// ── MENU ──────────────────────────────────────────────────────────────────────
+class MenuScene extends Phaser.Scene {
+  constructor() { super('Menu'); }
+  create() {
+    this.cameras.main.setBackgroundColor('#1a1a2e');
+    window.ForgeAudio && window.ForgeAudio.startMusic();
+    // TODO: draw title and theme description
+    // Title
+    this.add.text(W/2, 200, 'Surreal Sea Swap', { fontSize:'46px', color:'#76fff2', fontStyle:'bold', fontFamily: 'sans-serif', stroke: "#493c87", strokeThickness: 4 }).setOrigin(0.5);
+    // Sub-title art bar
+    const bar = this.add.graphics();
+    bar.fillStyle(0x32dbc6); bar.fillRect(90, 250, 300, 14);
+    bar.fillStyle(0xfa5eb0); bar.fillRect(90, 260, 300, 7);
+    // Theme description
+    this.add.text(W/2, 290, 'A dreamlike underwater world where bizarre and colorful sea creatures inhabit a Dali-inspired ocean.', 
+      { fontSize:'18px', color:'#f8e719', align:'center', wordWrap: { width: 400 } }).setOrigin(0.5);
+    // Gameplay hint
+    this.add.text(W/2, 370, 'Swap fantastical sea creatures to match 3+, trigger surreal waves, and earn points!', 
+      { fontSize:'17px', color:'#fffbee', align:'center', wordWrap:{ width:380 } }).setOrigin(0.5);
+    // Tap to start prompt
+    this.add.text(W/2, 480, 'Tap to Play', { fontSize:'28px', color:'#fa5eb0', fontStyle:'bold' }).setOrigin(0.5);
+
+    // ── Daily Reward popup ───────────────────────────────────────────────────
+    const reward = DailyReward.check();
+    this._rewardOpen = !!reward;
+    if (reward) {
+      const popY = H - 190;
+      const popBg = this.add.graphics();
+      popBg.fillStyle(0x0a1020, 0.95); popBg.fillRoundedRect(36, popY, W-72, 150, 12);
+      popBg.lineStyle(2, 0xf39c12, 1); popBg.strokeRoundedRect(36, popY, W-72, 150, 12);
+      this.add.text(W/2, popY+20, '🎁  Daily Reward — Day ' + (DailyReward.REWARDS.indexOf(reward)+1), { fontSize:'15px', color:'#f39c12', fontStyle:'bold' }).setOrigin(0.5);
+      this.add.text(W/2, popY+52, reward.label, { fontSize:'22px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
+      const claimBtn = this.add.text(W/2-52, popY+100, '✓ Claim', { fontSize:'15px', color:'#fff', backgroundColor:'#22c55e', padding:{x:16,y:8} }).setOrigin(0.5).setInteractive({ useHandCursor:true });
+      const laterBtn = this.add.text(W/2+52, popY+100, 'Later',   { fontSize:'15px', color:'#aaa', backgroundColor:'rgba(255,255,255,0.1)', padding:{x:14,y:8} }).setOrigin(0.5).setInteractive({ useHandCursor:true });
+      const close = () => { this._rewardOpen = false; popBg.destroy(); claimBtn.destroy(); laterBtn.destroy(); };
+      claimBtn.on('pointerdown', () => { DailyReward.claim(); close(); });
+      laterBtn.on('pointerdown', close);
+    }
+
+    this.input.on('pointerdown', () => { if (!this._rewardOpen) this.scene.start('Game'); });
+  }
+}
+
+// ── GAME SCENE ────────────────────────────────────────────────────────────────
+class GameScene extends Phaser.Scene {
+  constructor() { super('Game'); }
+
+  preload() {
+    const S = window.FORGE_SPRITES || {};
+    if (S.background && S.background.layer1 && !this.textures.exists('spr_bg'))
+      this.load.image('spr_bg', S.background.layer1);
+
+    // TODO: also load pre-generated background if present
+    if (window.FORGE_BG_URL)
+      this.load.image('bg', window.FORGE_BG_URL);
+  }
+
+  create() {
+    this.cameras.main.setBackgroundColor('#0f0f1a');
+    // TODO: draw surreal ocean background
+    if (window.FORGE_BG_URL && this.textures.exists('bg')) {
+      this.add.image(W/2, H/2, 'bg').setDisplaySize(W, H).setDepth(-10);
+    } else if (this.textures.exists('spr_bg')) {
+      this.add.image(W/2, H/2, 'spr_bg').setDisplaySize(W, H).setDepth(-10);
+    } else {
+      const g = this.add.graphics();
+      g.fillGradientStyle(0x144fa6, 0x144fa6, 0x32dbc6, 0x32dbc6, 1);
+      g.fillRect(0, 0, W, H);
+      g.setDepth(-10);
+    }
+    this.grid = this.createGrid();
+    this.selected = null;
+    this.animating = false;
+    this.score = 0;
+    this.moves = 30;
+
+    this.gfx = this.add.graphics();
+    this.scoreTxt = this.add.text(W/2, 20, 'Score: 0', { fontSize:'26px', color:'#fffbee', stroke:'#493c87', strokeThickness:2 }).setOrigin(0.5, 0);
+    this.movesTxt = this.add.text(W/2, 55, 'Moves: 30', { fontSize:'20px', color:'#f8e719', fontStyle:'bold' }).setOrigin(0.5, 0);
+
+    // TODO: add a themed HUD bar or decorations above the grid
+    // HUD "diver mask" bar
+    const maskY = 110;
+    const mask = this.add.graphics();
+    mask.fillStyle(0xf8e719);
+    mask.fillEllipse(W/2, maskY, 106, 35);
+    mask.fillStyle(0x493c87);
+    mask.fillEllipse(W/2, maskY, 88, 24);
+    mask.lineStyle(3, 0x76fff2, 1);
+    mask.strokeEllipse(W/2, maskY, 106, 35);
+    mask.strokeEllipse(W/2, maskY, 88, 24);
+    // "Eyes"
+    mask.fillStyle(0xfa5eb0);
+    mask.fillCircle(W/2-18, maskY-3, 5);
+    mask.fillCircle(W/2+18, maskY-3, 5);
+
+    this.add.text(W/2, maskY+3, 'SURREAL DEPTHS', { fontSize:'14px', color:'#32dbc6', fontStyle:'italic' }).setOrigin(0.5);
+
+    this.input.on('pointerdown', (p) => this.handleTap(p.x, p.y));
+    this.drawGrid();
+  }
+
+  createGrid() {
+    let grid;
+    do {
+      grid = Array.from({ length: ROWS }, () =>
+        Array.from({ length: COLS }, () => Math.floor(Math.random() * COLORS.length))
+      );
+    } while (this.findMatches(grid).length > 0);
+    return grid;
+  }
+
+  handleTap(px, py) {
+    if (this.animating) return;
+    const col = Math.floor((px - GRID_X) / TS);
+    const row = Math.floor((py - GRID_Y) / TS);
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) { this.selected = null; this.drawGrid(); return; }
+
+    if (!this.selected) {
+      this.selected = { row, col };
+      this.drawGrid();
+      return;
+    } else {
+      const s = this.selected;
+      this.selected = null;
+      if (Math.abs(s.row - row) + Math.abs(s.col - col) === 1) {
+        this.swap(s.row, s.col, row, col);
+        const matches = this.findMatches(this.grid);
+        if (matches.length === 0) { 
+          this.swap(s.row, s.col, row, col);
+        } else { 
+          this.moves--;
+          this.movesTxt.setText('Moves: ' + this.moves);
+          this.resolveMatches(matches); 
+        }
+      }
+    }
+    this.drawGrid();
+  }
+
+  swap(r1, c1, r2, c2) {
+    const tmp = this.grid[r1][c1];
+    this.grid[r1][c1] = this.grid[r2][c2];
+    this.grid[r2][c2] = tmp;
+  }
+
+  findMatches(grid) {
+    const matched = new Set();
+    // Horizontal
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS - 2; c++)
+        if (grid[r][c] !== EMPTY && grid[r][c] === grid[r][c+1] && grid[r][c] === grid[r][c+2]) {
+          let e = c + 2;
+          while (e + 1 < COLS && grid[r][e+1] === grid[r][c]) e++;
+          for (let i = c; i <= e; i++) matched.add(r + ',' + i);
+        }
+    // Vertical
+    for (let c = 0; c < COLS; c++)
+      for (let r = 0; r < ROWS - 2; r++)
+        if (grid[r][c] !== EMPTY && grid[r][c] === grid[r+1][c] && grid[r][c] === grid[r+2][c]) {
+          let e = r + 2;
+          while (e + 1 < ROWS && grid[e+1][c] === grid[r][c]) e++;
+          for (let i = r; i <= e; i++) matched.add(i + ',' + c);
+        }
+    return [...matched].map(k => { const [r,c] = k.split(',').map(Number); return {r,c}; });
+  }
+
+  resolveMatches(matches) {
+    this.animating = true;
+    this.score += matches.length * 10;
+    window.ForgeAudio && window.ForgeAudio.sfx('coin');
+    for (const {r,c} of matches) this.grid[r][c] = EMPTY;
+    this.applyGravity();
+    this.scoreTxt.setText('Score: ' + this.score);
+    this.movesTxt.setText('Moves: ' + this.moves);
+    this.drawGrid();
+
+    this.time.delayedCall(350, () => {
+      const cascade = this.findMatches(this.grid);
+      if (cascade.length > 0) this.resolveMatches(cascade);
+      else {
+        this.animating = false;
+        // GAME OVER
+        if (this.moves <= 0) {
+          setTimeout(() => {
+            window.ForgeAudio && window.ForgeAudio.sfx('gameover');
+            window.ForgeScore.show(this.score);
+            window.ForgeScore.onRestart(() => this.scene.restart());
+          }, 400);
+        }
+      }
+    });
+  }
+
+  applyGravity() {
+    for (let c = 0; c < COLS; c++) {
+      let empty = ROWS - 1;
+      for (let r = ROWS - 1; r >= 0; r--)
+        if (this.grid[r][c] !== EMPTY) { this.grid[empty][c] = this.grid[r][c]; if (r !== empty) this.grid[r][c] = EMPTY; empty--; }
+      for (let r = empty; r >= 0; r--) this.grid[r][c] = Math.floor(Math.random() * COLORS.length);
+    }
+  }
+
+  drawGrid() {
+    this.gfx.clear();
+    // Dreamlike warped glass panel (absolute coords — no translate)
+    const pcx = GRID_X + COLS*TS/2, pcy = GRID_Y + ROWS*TS/2;
+    this.gfx.fillStyle(0x144fa6, 1);
+    this.gfx.fillEllipse(pcx, pcy, COLS*TS+28, ROWS*TS+34);
+    this.gfx.fillStyle(0x32dbc6, 0.4);
+    this.gfx.fillEllipse(pcx-10, pcy+8, COLS*TS, ROWS*TS-8);
+
+    // "Coral melt" corner blobs, to accentuate surreal look
+    const coral = this.gfx;
+    coral.fillStyle(0xfa5eb0, 0.17);
+    coral.fillEllipse(GRID_X-12, GRID_Y-10, 36, 30);
+    coral.fillEllipse(GRID_X+COLS*TS+9, GRID_Y-9, 40, 25);
+    coral.fillEllipse(GRID_X-13, GRID_Y+ROWS*TS+12, 44, 30);
+    coral.fillEllipse(GRID_X+COLS*TS+8, GRID_Y+ROWS*TS+14, 36, 28);
+
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const x = GRID_X + c * TS, y = GRID_Y + r * TS;
+      const color = this.grid[r][c];
+      const isSel = this.selected && this.selected.row === r && this.selected.col === c;
+
+      // Tile center in absolute canvas coordinates
+      const cx = x + TS/2, cy = y + TS/2;
+      let rx = (Math.sin(r+c)*3);
+      let ry2 = (Math.cos(r-c)*3);
+      this.gfx.fillStyle(0x222233, 0.95);
+      this.gfx.fillRoundedRect(cx-TS/2+rx, cy-TS/2+ry2, TS-4, TS-4, 10);
+
+      if (color !== EMPTY) {
+        this.gfx.fillStyle(COLOR_NUMS[color], 1);
+        switch(color) {
+          case 0: // turquoise bubble worm
+            this.gfx.fillEllipse(cx, cy+2, TS-16, TS-18);
+            this.gfx.fillStyle(0x76fff2,1); this.gfx.fillEllipse(cx-8,cy+4,10,10);
+            break;
+          case 1: // pink coral whirl
+            this.gfx.fillPolygon([
+              {x:cx-14,y:cy},{x:cx,y:cy-19},{x:cx+14,y:cy},{x:cx+3,y:cy+15},{x:cx-3,y:cy+15}
+            ]);
+            this.gfx.fillStyle(0xf8e719,1); this.gfx.fillRect(cx-6,cy,12,7);
+            break;
+          case 2: // yellow Dali jellyfish
+            this.gfx.fillEllipse(cx, cy-5, TS-18, TS-18);
+            this.gfx.fillRect(cx-12,cy+6,6,10);
+            this.gfx.fillRect(cx+7,cy+6,6,10);
+            this.gfx.fillStyle(0xfa5eb0,1); this.gfx.fillRect(cx-3,cy+5,6,10);
+            break;
+          case 3: // cyan dream-puffer
+            this.gfx.fillCircle(cx, cy, TS/2-8);
+            this.gfx.fillStyle(0x144fa6,1); this.gfx.fillCircle(cx-5,cy-2,4);
+            this.gfx.fillStyle(0xf8e719,1); this.gfx.fillCircle(cx+5,cy+2,3);
+            break;
+          case 4: // violet spiral mollusk
+            this.gfx.fillEllipse(cx, cy, TS-18, TS-18);
+            this.gfx.beginPath();
+            for(let a=0;a<=12;a++){
+              let th = a*Math.PI/6;
+              let rr = 5+2*a;
+              this.gfx.lineTo(cx+Math.cos(th)*rr, cy+Math.sin(th)*rr);
+            }
+            this.gfx.closePath();
+            this.gfx.strokePath();
+            break;
+        }
+
+        if ((r+c)%7===2 && color===3) {
+          this.gfx.fillStyle(0x76fff2,1);
+          this.gfx.fillEllipse(cx, cy+TS/6, 10, 6);
+        }
+        if ((r-c)%3===0 && color!==EMPTY) {
+          this.gfx.fillStyle(0xfa5eb0, 0.6);
+          this.gfx.fillEllipse(cx-9, cy+10, 7, 17);
+        }
+      }
+      if (isSel) {
+        this.gfx.lineStyle(4, 0xf8e719, 1);
+        this.gfx.strokeRoundedRect(cx-TS/2+rx, cy-TS/2+ry2, TS-4, TS-4, 10);
+        this.gfx.lineStyle(2, 0xf8e719, 1);
+        this.gfx.strokeEllipse(cx, cy-15, 20, 8);
+        this.gfx.fillStyle(0x144fa6,1); this.gfx.fillCircle(cx-5,cy-15,3);
+        this.gfx.fillCircle(cx+5,cy-15,3);
+      }
+    }
+  }
+}
+
+// ── GAME OVER ─────────────────────────────────────────────────────────────────
+class GameOverScene extends Phaser.Scene {
+  constructor() { super('GameOver'); }
+  init(d) { this.finalScore = d.score; }
+  create() {
+    this.cameras.main.setBackgroundColor('#0f0f1a');
+    window.ForgeAudio && window.ForgeAudio.sfx('gameover');
+    // TODO: themed game-over display
+    // Dream bubble with score
+    const g = this.add.graphics();
+    g.fillStyle(0x32dbc6, 0.17);
+    g.fillEllipse(W/2, 288, 330, 105);
+    g.fillStyle(0xfa5eb0, 0.12);
+    g.fillEllipse(W/2+88, 322, 40, 19);
+    g.fillEllipse(W/2-85, 322, 35, 15);
+    g.fillEllipse(W/2+8, 385, 91, 28);
+
+    this.add.text(W/2, 275, 'No Moves Left', { fontSize:'38px', color:'#f8e719', fontStyle:'bold', stroke:'#fa5eb0', strokeThickness: 3 }).setOrigin(0.5);
+    this.add.text(W/2, 326, 'Surreal Score: ' + this.finalScore, { fontSize:'28px', color:'#76fff2', fontStyle:'bold' }).setOrigin(0.5);
+    this.add.text(W/2, 406, 'Tap to Play Again', { fontSize:'22px', color:'#aaa' }).setOrigin(0.5);
+    this.input.on('pointerdown', () => this.scene.start('Game'));
+  }
+}
+
+new Phaser.Game({
+  type: Phaser.AUTO, width: W, height: H,
+  backgroundColor: '#0f0f1a',
+  scene: [ColdOpenScene, MenuScene, GameScene, GameOverScene],
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+});
+  </script>
+</body>
+</html>
