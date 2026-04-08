@@ -8,6 +8,27 @@ const client = axios.create({
   validateStatus: (status) => status < 500,
 });
 
+// Spec 34 — Network Resilience: retry on transient network errors and 503/504
+// Retries up to 3 times with exponential back-off (500ms, 1s, 2s).
+// Does NOT retry auth endpoints (sign-in/up errors are intentional).
+client.interceptors.response.use(
+  (res) => res,
+  async (err) => {
+    const config = err.config as typeof err.config & { _retries?: number };
+    if (!config) return Promise.reject(err);
+    const status = err.response?.status as number | undefined;
+    const isNetworkErr = !err.response && err.code === "ERR_NETWORK";
+    const isRetryable = isNetworkErr || status === 503 || status === 504;
+    const isAuthRoute = config.url?.includes("/auth/");
+    if (!isRetryable || isAuthRoute) return Promise.reject(err);
+    config._retries = (config._retries ?? 0) + 1;
+    if (config._retries > 3) return Promise.reject(err);
+    const delay = Math.min(8000, 500 * Math.pow(2, config._retries - 1));
+    await new Promise((r) => setTimeout(r, delay));
+    return client(config);
+  }
+);
+
 export const api = {
   // Auth
   signUp: (email: string, password: string) =>

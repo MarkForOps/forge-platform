@@ -115,6 +115,137 @@ const AutosaveManager = {
   _onVisibility() { if (document.hidden) AutosaveManager.save(); },
 };
 
+// ── REQUEST QUEUE (Spec 34) ───────────────────────────────────────────────────
+// Persists score / save submissions and retries on reconnect with exponential
+// back-off. Survives page refreshes via localStorage. TTL = 24 h, max 5 tries.
+const RequestQueue = {
+  KEY: 'forge_rq',
+  _q: [],
+  _busy: false,
+  init() {
+    try { this._q = JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch { this._q = []; }
+    window.addEventListener('online', () => this.flush());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.flush(); });
+  },
+  enqueue(url, method, body, headers) {
+    this._q.push({
+      id: (Math.random() * 1e9 | 0).toString(36), url, method,
+      body: JSON.stringify(body),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers || {}),
+      at: Date.now(), attempts: 0,
+    });
+    this._save(); this.flush();
+  },
+  flush() {
+    if (this._busy || !navigator.onLine || !this._q.length) return;
+    this._busy = true;
+    const r = this._q.shift();
+    if (!r || Date.now() - r.at > 86400000 || r.attempts >= 5) {
+      this._busy = false; this._save(); this.flush(); return;
+    }
+    const backoff = r.attempts > 0 ? Math.min(30000, 1000 * Math.pow(2, r.attempts)) : 0;
+    setTimeout(() => {
+      fetch(r.url, { method: r.method, headers: r.headers, body: r.body })
+        .then(res => { if (!res.ok) throw new Error('http ' + res.status); })
+        .catch(() => { r.attempts++; this._q.push(r); })
+        .finally(() => { this._busy = false; this._save(); this.flush(); });
+    }, backoff);
+  },
+  _save() { try { localStorage.setItem(this.KEY, JSON.stringify(this._q.slice(0, 50))); } catch { this._q = []; } },
+  get pending() { return this._q.length; },
+};
+RequestQueue.init();
+
+// ── ACCESSIBILITY (Spec 27) ───────────────────────────────────────────────────
+// Colorblind CSS-filter modes, reduced-motion flag, haptics toggle, large text.
+const A11y = {
+  KEY: 'forge_a11y',
+  _s: null,
+  DEF: { colorBlind: 'none', reducedMotion: false, haptics: true, largeText: false },
+  get() {
+    if (!this._s) {
+      try { this._s = Object.assign({}, this.DEF, JSON.parse(localStorage.getItem(this.KEY) || '{}')); }
+      catch { this._s = Object.assign({}, this.DEF); }
+    }
+    return this._s;
+  },
+  set(patch) {
+    this._s = Object.assign(this.get(), patch);
+    try { localStorage.setItem(this.KEY, JSON.stringify(this._s)); } catch {}
+    this._apply();
+  },
+  _injectSvg() {
+    if (document.getElementById('forge-a11y-svg')) return;
+    const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    sv.id = 'forge-a11y-svg';
+    sv.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
+    sv.innerHTML = '<defs>' +
+      '<filter id="fa-p"><feColorMatrix type="matrix" values="0.567 0.433 0 0 0 0.558 0.442 0 0 0 0 0.242 0.758 0 0 0 0 0 1 0"/></filter>' +
+      '<filter id="fa-d"><feColorMatrix type="matrix" values="0.625 0.375 0 0 0 0.7 0.3 0 0 0 0 0.3 0.7 0 0 0 0 0 1 0"/></filter>' +
+      '<filter id="fa-t"><feColorMatrix type="matrix" values="0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0 0.475 0.525 0 0 0 0 1 0"/></filter>' +
+      '</defs>';
+    document.body.appendChild(sv);
+  },
+  _apply() {
+    const s = this.get();
+    const cv = document.getElementById('game-canvas') || document.querySelector('canvas');
+    const map = { none: 'none', protanopia: 'url(#fa-p)', deuteranopia: 'url(#fa-d)', tritanopia: 'url(#fa-t)' };
+    if (cv) cv.style.filter = map[s.colorBlind] || 'none';
+    document.documentElement.style.setProperty('--rm', s.reducedMotion ? '1' : '0');
+    document.documentElement.classList.toggle('a11y-large', !!s.largeText);
+  },
+  init() { this._injectSvg(); this._apply(); },
+};
+A11y.init();
+
+// ── HAPTICS (Spec 27) ─────────────────────────────────────────────────────────
+const Haptics = {
+  _ok() { return A11y.get().haptics && !!navigator.vibrate; },
+  collect() { if (this._ok()) navigator.vibrate(15); },
+  combo()   { if (this._ok()) navigator.vibrate([15, 30, 25]); },
+  land()    { if (this._ok()) navigator.vibrate(30); },
+  hurt()    { if (this._ok()) navigator.vibrate([50, 20, 30]); },
+  win()     { if (this._ok()) navigator.vibrate([30, 50, 30, 50, 60]); },
+  fail()    { if (this._ok()) navigator.vibrate([80, 30, 40]); },
+};
+
+// ── QUALITY MANAGER (Spec 50) ─────────────────────────────────────────────────
+// Benchmarks canvas render speed on first launch → picks low / medium / high.
+// Cached in localStorage; user can override from Settings.
+const QualityMgr = {
+  KEY: 'forge_qtier',
+  _t: null,
+  CFGS: {
+    low:    { parallax: false, particles: false, maxP: 0,  animFPS: 8,  shake: false },
+    medium: { parallax: true,  particles: true,  maxP: 20, animFPS: 12, shake: true  },
+    high:   { parallax: true,  particles: true,  maxP: 80, animFPS: 24, shake: true  },
+  },
+  tier() { return this._t || (this._t = localStorage.getItem(this.KEY) || 'medium'); },
+  cfg()  { return this.CFGS[this.tier()]; },
+  set(t) { this._t = t; localStorage.setItem(this.KEY, t); },
+  bench() {
+    if (localStorage.getItem(this.KEY)) return;
+    const cv = document.createElement('canvas'); cv.width = 540; cv.height = 960;
+    const ctx = cv.getContext('2d'); const t0 = performance.now(); let fr = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, 540, 960);
+      for (let i = 0; i < 50; i++) {
+        ctx.fillStyle = 'hsl(' + (i * 7) + ',70%,50%)';
+        ctx.fillRect(Math.random() * 500, Math.random() * 900, 40, 40);
+      }
+      fr++;
+      if (performance.now() - t0 < 500) requestAnimationFrame(draw);
+      else {
+        const fps = fr / 0.5;
+        const mem = navigator.deviceMemory || 4;
+        this.set(fps >= 50 && mem >= 4 ? 'high' : fps >= 30 && mem >= 2 ? 'medium' : 'low');
+      }
+    };
+    requestAnimationFrame(draw);
+  },
+};
+QualityMgr.bench();
+
 // ── DAILY REWARD ──────────────────────────────────────────────────────────────
 const DailyReward = {
   KEY: 'forge_daily',
@@ -431,6 +562,7 @@ class GameScene extends Phaser.Scene {
 
   nextLevel() {
     AutosaveManager.clearLevel(); // Spec 29 — level beaten; wipe mid-level save
+    Haptics.win();
     const nextIdx = this._levelIndex + 1;
     const hasMore = window.FORGE_LEVEL_DATA && nextIdx < window.FORGE_LEVEL_DATA.length;
 
@@ -606,7 +738,7 @@ class GameScene extends Phaser.Scene {
     // Coins
     for (const c of this.coins)
       if (!c.collected && Math.abs(this.pX + this.pW/2 - c.x) < c.r + 18 && Math.abs(this.pY + this.pH/2 - c.y) < c.r + 26) {
-        c.collected = true; this.score += 10; window.ForgeAudio && window.ForgeAudio.sfx('coin');
+        c.collected = true; this.score += 10; window.ForgeAudio && window.ForgeAudio.sfx('coin'); Haptics.collect();
       }
 
     // Enemies patrol + stomp detection
@@ -663,7 +795,7 @@ class GameScene extends Phaser.Scene {
   }
 
   loseLife() {
-    window.ForgeAudio && window.ForgeAudio.sfx('hurt');
+    window.ForgeAudio && window.ForgeAudio.sfx('hurt'); Haptics.hurt();
     this.lives--;
     if (this.lives <= 0) {
       AutosaveManager.clearLevel(); // Spec 29 — game over: wipe autosave
@@ -952,6 +1084,15 @@ class WinScene extends Phaser.Scene {
   init(d) { this.score = d.score; }
   create() {
     this.cameras.main.setBackgroundColor('#0d1b2a');
+    // Spec 34 — submit final score via retry queue (survives network drops)
+    const _api = window.FORGE_API_BASE || '';
+    const _gid = window.FORGE_GAME_ID  || '';
+    if (_api && _gid) {
+      RequestQueue.enqueue(
+        _api + '/leaderboard/' + _gid + '/score', 'POST',
+        { score: this.score, metadata: { source: 'win' } }
+      );
+    }
     // TODO: themed victory celebration
     this.add.text(W/2, 260, 'YOU WIN!!!', { fontSize:'42px', color:CLR_COIN, fontStyle:'bold' }).setOrigin(0.5);
     this.add.text(W/2, 340, 'Score: ' + this.score, { fontSize:'28px', color:'#fff' }).setOrigin(0.5);

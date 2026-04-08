@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode, useCallback } from 'react'
 import { SignIn } from './pages/SignIn'
 import { SignUp } from './pages/SignUp'
 import { Dashboard } from './pages/Dashboard'
@@ -27,17 +27,40 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 
 export default function App() {
   const [showConsent, setShowConsent] = useState(false);
+  const [offline, setOffline]         = useState(!navigator.onLine);
 
   useEffect(() => {
     // Show consent gate for EU / unknown regions on first visit
     if (ConsentManager.needsConsentGate()) setShowConsent(true);
   }, []);
 
+  useEffect(() => {
+    const goOffline = () => setOffline(true);
+    const goOnline  = () => setOffline(false);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online',  goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online',  goOnline);
+    };
+  }, []);
+
   return (
     <>
+      {/* Accessibility: skip navigation for keyboard users */}
+      <a href="#main-content" className="skip-link">Skip to main content</a>
+
+      {/* Offline indicator */}
+      {offline && (
+        <div className="offline-banner" role="status" aria-live="polite">
+          ⚠️ You're offline — scores and saves will sync when reconnected
+        </div>
+      )}
+
       {showConsent && (
         <ConsentGate onResolved={() => setShowConsent(false)} />
       )}
+      <main id="main-content">
       <Routes>
         <Route path="/signin" element={<SignIn />} />
         <Route path="/signup" element={<SignUp />} />
@@ -53,6 +76,7 @@ export default function App() {
         <Route path="/terms"    element={<Legal />} />
         <Route path="*"        element={<Navigate to="/" replace />} />
       </Routes>
+      </main>
     </>
   )
 }
