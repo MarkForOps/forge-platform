@@ -5,6 +5,9 @@ import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { ApiKeyModal } from "../components/ui/ApiKeyModal";
+import { WelcomeModal } from "../components/onboarding/WelcomeModal";
+import { EmptyDashboard } from "../components/onboarding/EmptyDashboard";
+import { useOnboarding } from "../hooks/useOnboarding";
 import { useProjects } from "../hooks/useProject";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../lib/api";
@@ -210,6 +213,8 @@ export function Dashboard() {
   const { projects: rawProjects, isLoading } = useProjects();
   const [localProjects, setLocalProjects] = useState<Project[]>([]);
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+  const { isFirstVisit, isComplete, skip: skipOnboarding } = useOnboarding();
+  const navigate = useNavigate();
 
   // Sync from hook into local state so we can remove cards immediately on delete
   useEffect(() => { setLocalProjects(rawProjects); }, [rawProjects]);
@@ -218,6 +223,14 @@ export function Dashboard() {
     setLocalProjects(prev => prev.filter(p => p.id !== id));
 
   const active = localProjects.filter(p => p.status !== "ARCHIVED");
+
+  // Navigate to studio with optional pre-filled prompt
+  const handleCreateGame = (prompt?: string) => {
+    if (prompt) {
+      sessionStorage.setItem("forge_prefill_prompt", prompt);
+    }
+    navigate("/studio");
+  };
 
   // Prompt for API key if none is configured
   useEffect(() => {
@@ -228,6 +241,14 @@ export function Dashboard() {
 
   return (
     <AppShell>
+      {/* Welcome modal for first-time designers */}
+      {isFirstVisit && !isLoading && isComplete === false && (
+        <WelcomeModal
+          onStart={() => handleCreateGame()}
+          onSkip={skipOnboarding}
+        />
+      )}
+
       {showApiKeyModal && (
         <ApiKeyModal onClose={() => setShowApiKeyModal(false)} />
       )}
@@ -253,14 +274,8 @@ export function Dashboard() {
             <Loader2 className="w-6 h-6 animate-spin mr-2" /> Loading projects...
           </div>
         ) : active.length === 0 ? (
-          <Card className="text-center py-16">
-            <Gamepad2 className="w-12 h-12 text-gray-700 mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-gray-300">No games yet</h3>
-            <p className="text-sm text-gray-500 mt-1 mb-6">
-              Describe your game idea and Forge will build it.
-            </p>
-            <Link to="/studio"><Button>Create your first game</Button></Link>
-          </Card>
+          /* Spec 31 — rich empty state with example prompts */
+          <EmptyDashboard onCreateGame={handleCreateGame} />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {active.map(p => <ProjectCard key={p.id} project={p} onDelete={handleDelete} />)}

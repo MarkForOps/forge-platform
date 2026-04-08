@@ -21,6 +21,7 @@ import { contentRouter }     from "./routes/content.routes";
 import { leaderboardRouter } from "./routes/leaderboard.routes";
 import { storeRouter }       from "./routes/store.routes";
 import { exportRouter }      from "./routes/export.routes";
+import { privacyRouter }     from "./routes/privacy.routes";
 import { errorHandler }   from "./middleware/errorHandler";
 import { rateLimit }      from "./middleware/rateLimit";
 
@@ -70,6 +71,7 @@ export function createApp() {
   app.use("/leaderboard", leaderboardRouter);
   app.use("/projects",    storeRouter);
   app.use("/projects",    exportRouter);
+  app.use("/privacy",     privacyRouter);
 
   app.get("/health", (_req, res) => res.json({ status: "ok", ts: new Date().toISOString() }));
   app.get("/.well-known/appspecific/com.chrome.devtools.json", (_req, res) => res.json({}));

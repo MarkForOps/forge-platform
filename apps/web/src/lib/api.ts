@@ -48,6 +48,14 @@ export const api = {
   // Analytics
   getAnalyticsSummary: () => client.get("/analytics/summary"),
 
+  // Performance monitoring — Spec 33
+  getMonitoringData: (projectId: string) =>
+    client.get(`/analytics/monitoring/${projectId}`),
+
+  // Privacy / GDPR — Spec 37
+  requestDataDeletion: (email: string, projectId?: string) =>
+    client.post("/privacy/delete-request", { email, projectId }),
+
   // Billing / Stripe Connect
   getConnectStatus:       () => client.get("/billing/connect/status"),
   startConnectOnboarding: () => client.post("/billing/connect/onboard"),

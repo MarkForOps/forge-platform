@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { ErrorRateWidget } from "../components/monitoring/ErrorRateWidget";
 import { Link, useParams } from "react-router-dom";
 import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
@@ -795,7 +796,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [titleDraft, setTitleDraft]         = useState("");
   const [editingDesc, setEditingDesc]       = useState(false);
   const [descDraft, setDescDraft]           = useState("");
-  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard">("assets");
+  const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard" | "health">("assets");
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -976,7 +977,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
           <Card className="lg:col-span-2 flex flex-col gap-0">
             {/* Tab bar */}
             <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard"] as const).map(tab => (
+              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health"] as const).map(tab => (
                 <button key={tab} onClick={() => setRightTab(tab as any)}
                   className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
                   { tab === "assets"      ? "🎨 Art"
@@ -986,7 +987,8 @@ function ExistingProjectStudio({ id }: { id: string }) {
                   : tab === "scoring"     ? "⭐ Scoring"
                   : tab === "store"       ? "📸 Store"
                   : tab === "platforms"   ? "📱 Platforms"
-                  :                        "🏆 Leaderboard" }
+                  : tab === "leaderboard" ? "🏆 Leaderboard"
+                  :                        "❤️ Health" }
                 </button>
               ))}
             </div>
@@ -1004,6 +1006,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
             {rightTab === "scoring"     && <ScoringDesigner projectId={project.id} />}
             {rightTab === "store"       && <StoreAssets projectId={project.id} />}
             {rightTab === "leaderboard" && <LeaderboardPanel projectId={project.id} />}
+            {rightTab === "health"      && <ErrorRateWidget  projectId={project.id} />}
 
             {isBuilding && (
               <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm border-t border-gray-800 pt-4">

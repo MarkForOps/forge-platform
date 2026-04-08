@@ -62,6 +62,59 @@ const SaveManager = {
   getTotalStars() { return ((this.get().levelStars) || []).reduce((a,b) => a+b, 0); },
 };
 
+// ── AUTOSAVE MANAGER (Spec 29) ────────────────────────────────────────────────
+// Saves mid-level progress every 15 s + on checkpoint + on app background.
+// On next boot the Menu scene checks for a resumable save and prompts the player.
+const AutosaveManager = {
+  KEY:      'forge_autosave',
+  CKPT_KEY: 'forge_checkpoint',
+  INTERVAL: 15000,
+  _state:   {},
+  _timer:   null,
+  _projectId: (window.FORGE_GAME_ID || 'forge'),
+
+  startLevel(levelId) {
+    this._state = { projectId: this._projectId, levelId, score: 0,
+      collectiblesGathered: [], enemiesDefeated: [],
+      checkpointReached: null, elapsedMs: 0, savedAt: Date.now() };
+    if (this._timer) clearInterval(this._timer);
+    this._timer = setInterval(() => this.save(), this.INTERVAL);
+    // Save when tab is hidden (phone locked, app switched)
+    document.addEventListener('visibilitychange', this._onVisibility);
+    window.addEventListener('beforeunload', () => this.save());
+  },
+
+  update(partial) { Object.assign(this._state, partial, { savedAt: Date.now() }); },
+
+  checkpoint(col) { this._state.checkpointReached = col; this.save(); },
+
+  clearLevel() {
+    localStorage.removeItem(this.KEY);
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    this._state = {};
+  },
+
+  save() {
+    if (!this._state.levelId) return;
+    try { localStorage.setItem(this.KEY, JSON.stringify(this._state)); }
+    catch { localStorage.removeItem(this.KEY); } // storage full — drop gracefully
+  },
+
+  getResumable() {
+    try {
+      const raw = localStorage.getItem(this.KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (s.projectId !== this._projectId) return null;
+      if (Date.now() - s.savedAt > 86400000) { localStorage.removeItem(this.KEY); return null; }
+      return s;
+    } catch { return null; }
+  },
+
+  _onVisibility() { if (document.hidden) AutosaveManager.save(); },
+};
+
 // ── DAILY REWARD ──────────────────────────────────────────────────────────────
 const DailyReward = {
   KEY: 'forge_daily',
@@ -272,9 +325,36 @@ class MenuScene extends Phaser.Scene {
       laterBtn.on('pointerdown', closeAll);
     }
 
-    // Guard: don't start game while reward popup is open
-    this.input.on('pointerdown', () => { if (!this._rewardOpen) this.scene.start('Game'); });
-    this.input.keyboard.on('keydown-SPACE', () => { if (!this._rewardOpen) this.scene.start('Game'); });
+    // ── Autosave resume prompt (Spec 29) ────────────────────────────────────
+    const resumable = AutosaveManager.getResumable();
+    this._resumable = resumable;
+    if (resumable) {
+      const rx = 40, ry = H - 240, rw = W - 80, rh = 180;
+      const rbg = this.add.graphics();
+      rbg.fillStyle(0x1a2030, 0.95); rbg.fillRoundedRect(rx, ry, rw, rh, 12);
+      const mins = Math.round((resumable.elapsedMs || 0) / 60000);
+      this.add.text(W/2, ry + 28, 'Resume where you left off?', { fontSize:'16px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
+      this.add.text(W/2, ry + 56, 'Level ' + resumable.levelId + '  ' + mins + ' min  ' + resumable.score + ' pts', { fontSize:'13px', color:'#aaa' }).setOrigin(0.5);
+      if (resumable.checkpointReached != null) {
+        this.add.text(W/2, ry + 78, '✓ Checkpoint saved', { fontSize:'12px', color:'#22c55e' }).setOrigin(0.5);
+      }
+      // Resume button
+      const resBtnBg = this.add.graphics();
+      resBtnBg.fillStyle(0x7b5cf0, 1); resBtnBg.fillRoundedRect(rx + 10, ry + 100, (rw/2) - 16, 40, 8);
+      const resBtn = this.add.text(rx + 10 + (rw/2 - 16)/2, ry + 120, 'Resume', { fontSize:'14px', color:'#fff', fontStyle:'bold' }).setOrigin(0.5);
+      resBtn.setInteractive({ useHandCursor: true });
+      resBtn.on('pointerdown', () => this.scene.start('Game', { resumeFromSave: resumable }));
+      // New Game button
+      const newBtnBg = this.add.graphics();
+      newBtnBg.fillStyle(0x333344, 1); newBtnBg.fillRoundedRect(rx + (rw/2) + 6, ry + 100, (rw/2) - 16, 40, 8);
+      const newBtn = this.add.text(rx + (rw/2) + 6 + (rw/2 - 16)/2, ry + 120, 'New Game', { fontSize:'14px', color:'#aaa' }).setOrigin(0.5);
+      newBtn.setInteractive({ useHandCursor: true });
+      newBtn.on('pointerdown', () => { AutosaveManager.clearLevel(); this.scene.start('Game'); });
+    }
+
+    // Guard: don't start game while reward popup or resume prompt is open
+    this.input.on('pointerdown', () => { if (!this._rewardOpen && !this._resumable) this.scene.start('Game'); });
+    this.input.keyboard.on('keydown-SPACE', () => { if (!this._rewardOpen && !this._resumable) this.scene.start('Game'); });
   }
 }
 
@@ -300,9 +380,11 @@ class GameScene extends Phaser.Scene {
   create(data) {
     // Carry over level index, score, lives from previous level (or start fresh)
     const d = data || {};
-    this._levelIndex = d.levelIndex || 0;
+    // Spec 29 — resume from autosave if launched via resume prompt
+    const resume = d.resumeFromSave || null;
+    this._levelIndex = d.levelIndex || (resume ? resume.levelId - 1 : 0);
     this.lives  = d.lives  ?? 3;
-    this.score  = d.score  ?? 0;
+    this.score  = d.score  ?? (resume ? resume.score : 0);
     this.coins  = [];
     this.enemies = [];
     this.platforms = [];
@@ -345,9 +427,14 @@ class GameScene extends Phaser.Scene {
 
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd    = this.input.keyboard.addKeys({ up: 'W', left: 'A', right: 'D' });
+
+    // Spec 29 — start autosave session for this level
+    AutosaveManager.startLevel(this._levelIndex + 1);
+    this._elapsedMs = 0;
   }
 
   nextLevel() {
+    AutosaveManager.clearLevel(); // Spec 29 — level beaten; wipe mid-level save
     const nextIdx = this._levelIndex + 1;
     const hasMore = window.FORGE_LEVEL_DATA && nextIdx < window.FORGE_LEVEL_DATA.length;
 
@@ -572,6 +659,10 @@ class GameScene extends Phaser.Scene {
     this.scoreTxt.setText('Score: ' + this.score + lvlSuffix);
     this.livesTxt.setText('Lives: ' + this.lives);
 
+    // Spec 29 — keep autosave state current (called every frame, very cheap)
+    this._elapsedMs = (this._elapsedMs || 0) + delta;
+    AutosaveManager.update({ score: this.score, playerX: this.pX, playerY: this.pY, elapsedMs: this._elapsedMs });
+
     this.draw();
   }
 
@@ -579,6 +670,7 @@ class GameScene extends Phaser.Scene {
     window.ForgeAudio && window.ForgeAudio.sfx('hurt');
     this.lives--;
     if (this.lives <= 0) {
+      AutosaveManager.clearLevel(); // Spec 29 — game over: wipe autosave
       window.ForgeAudio && window.ForgeAudio.stopMusic();
       window.ForgeAudio && window.ForgeAudio.sfx('gameover');
       this.scene.start('GameOver', { score: this.score });

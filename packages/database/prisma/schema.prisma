@@ -236,6 +236,41 @@ model Level {
   @@index([projectId])
 }
 
+// ─────────────────────────────────────────────
+// GDPR / PRIVACY (Spec 37)
+// ─────────────────────────────────────────────
+
+model DataDeletionRequest {
+  id           String    @id @default(cuid())
+  email        String
+  projectId    String?
+  playerId     String?
+  requestedAt  DateTime
+  scheduledFor DateTime
+  completedAt  DateTime?
+  status       String    @default("pending") // pending | processing | complete
+
+  @@index([status])
+  @@index([scheduledFor])
+}
+
+// ─────────────────────────────────────────────
+// PERFORMANCE MONITORING (Spec 33)
+// ─────────────────────────────────────────────
+
+model PerformanceReport {
+  id          String   @id @default(cuid())
+  projectId   String
+  avgFps      Int
+  p5Fps       Int      // Low 5% frame rate — captures worst case
+  deviceModel String
+  sampleCount Int
+  reportedAt  DateTime @default(now())
+
+  @@index([projectId, reportedAt])
+  @@index([projectId, p5Fps])
+}
+
 model ScoreEntry {
   id          String   @id @default(cuid())
   projectId   String
