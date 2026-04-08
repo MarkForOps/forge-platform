@@ -1,0 +1,81 @@
+name: Desktop Build (Electron)
+# Spec 26 — Triggered manually from GitHub Actions UI.
+# Builds Windows (.exe), Mac (.dmg), and/or Linux (.AppImage) distributions.
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: 'Forge project ID'
+        required: true
+        type: string
+      platform:
+        description: 'Platform to build'
+        required: true
+        default: 'all'
+        type: choice
+        options: [windows, mac, linux, all]
+
+jobs:
+  build-windows:
+    if: ${{ inputs.platform == 'windows' || inputs.platform == 'all' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Install dependencies
+        working-directory: projects/${{ inputs.project_id }}/game
+        run: npm ci
+      - name: Build game + Electron
+        working-directory: projects/${{ inputs.project_id }}/game
+        run: npm run electron:build:win
+        env:
+          WIN_CERTIFICATE_PATH:    ${{ secrets.WIN_CERTIFICATE_PATH }}
+          WIN_CERTIFICATE_PASSWORD: ${{ secrets.WIN_CERTIFICATE_PASSWORD }}
+          GAME_TITLE:              ${{ inputs.project_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-${{ inputs.project_id }}
+          path: projects/${{ inputs.project_id }}/game/dist-electron/*.exe
+
+  build-mac:
+    if: ${{ inputs.platform == 'mac' || inputs.platform == 'all' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Install dependencies
+        working-directory: projects/${{ inputs.project_id }}/game
+        run: npm ci
+      - name: Build game + Electron
+        working-directory: projects/${{ inputs.project_id }}/game
+        run: npm run electron:build:mac
+        env:
+          APPLE_ID:                       ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD:    ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID:                  ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-build-${{ inputs.project_id }}
+          path: projects/${{ inputs.project_id }}/game/dist-electron/*.dmg
+
+  build-linux:
+    if: ${{ inputs.platform == 'linux' || inputs.platform == 'all' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: sudo apt-get install -y fuse libfuse2
+      - name: Install dependencies
+        working-directory: projects/${{ inputs.project_id }}/game
+        run: npm ci
+      - name: Build game + Electron
+        working-directory: projects/${{ inputs.project_id }}/game
+        run: npm run electron:build:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-${{ inputs.project_id }}
+          path: projects/${{ inputs.project_id }}/game/dist-electron/*.AppImage

@@ -1,0 +1,38 @@
+{
+  "meta": { "locale": "en", "name": "English", "dir": "ltr", "flag": "🇺🇸" },
+  "ui": {
+    "play": "Play", "settings": "Settings", "back": "Back",
+    "retry": "Try Again", "next": "Next Level", "menu": "Menu",
+    "pause": "Pause", "resume": "Resume", "loading": "Loading...",
+    "levelComplete": "Level Complete!", "levelFailed": "So close!",
+    "newHighScore": "New Best!", "tapToStart": "Tap to Start",
+    "score": "Score", "best": "Best", "stars": "Stars",
+    "level": "Level {{n}}", "freeToDownload": "Free to Download"
+  },
+  "tutorial": {
+    "hint_jump": "Tap right side to jump",
+    "hint_collect": "Collect coins for points",
+    "hint_avoid": "Avoid the enemies"
+  },
+  "settings": {
+    "title": "Settings", "music": "Music", "sfx": "Sound Effects",
+    "language": "Language", "accessibility": "Accessibility",
+    "privacy": "Privacy Policy", "restore": "Restore Purchases",
+    "version": "Version {{v}}"
+  },
+  "store": {
+    "shopTitle": "Shop", "removeAds": "Remove Ads",
+    "removeAdsDesc": "Play without any advertisements",
+    "restore": "Restore previous purchases", "buyButton": "{{price}}"
+  },
+  "notifications": {
+    "comeback_24h": "Level {{level}} is waiting for you.",
+    "comeback_3d": "Your adventure is only half complete.",
+    "comeback_7d": "The game misses you. Come back!"
+  },
+  "daily": {
+    "title": "Daily Reward", "claim": "Claim",
+    "streakDay": "Day {{n}}", "reward_coins": "{{amount}} Coins",
+    "reward_hint": "Level Hint", "reward_life": "Extra Life"
+  }
+}

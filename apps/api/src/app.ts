@@ -30,6 +30,7 @@ import { supportRouter }       from "./routes/support.routes";
 import { teamsRouter }         from "./routes/teams.routes";
 import { marketplaceRouter }   from "./routes/marketplace.routes";
 import { adminRouter }         from "./routes/admin.routes";
+import { desktopRouter }       from "./routes/desktop.routes";
 import { errorHandler }   from "./middleware/errorHandler";
 import { rateLimit }      from "./middleware/rateLimit";
 import { startLiveOpsWorker } from "./workers/liveops.worker";
@@ -89,6 +90,7 @@ export function createApp() {
   app.use("/teams",          teamsRouter);
   app.use("/marketplace",    marketplaceRouter);
   app.use("/admin",          adminRouter);
+  app.use("/desktop",        desktopRouter);
 
   // Start background workers
   startLiveOpsWorker();

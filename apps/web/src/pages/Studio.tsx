@@ -23,6 +23,11 @@ const GENRES = [
   { id: "match-3",   label: "Match-3",   icon: Grid3x3,          desc: "Swap tiles, cascade combos" },
   { id: "idle",      label: "Idle",      icon: TrendingUp,       desc: "Tap to earn, buy producers, prestige" },
   { id: "arcade",    label: "Arcade",    icon: MousePointerClick, desc: "Dodge, shoot or collect — your call" },
+  // Spec 44 — additional genres
+  { id: "top-down",  label: "Top-Down",  icon: Gamepad2,         desc: "4-dir exploration, NPCs, tiles" },
+  { id: "sokoban",   label: "Puzzle",    icon: Grid3x3,          desc: "Push boxes to targets, slide & solve" },
+  { id: "memory",    label: "Memory",    icon: Grid3x3,          desc: "Card flip & match pairs game" },
+  { id: "trivia",    label: "Trivia",    icon: Zap,              desc: "Multiple-choice quiz with timer" },
 ] as const;
 type GenreId = typeof GENRES[number]["id"] | "";
 
@@ -494,6 +499,50 @@ function PlatformPreparation({ platforms, projectId }: { platforms: string[]; pr
                 <div className="text-[10px] text-gray-500 leading-tight">{p.detail}</div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Desktop Export card (Spec 26) ── */}
+      {active.includes("desktop") && (
+        <div className="border border-teal-500/30 bg-teal-500/5 rounded-xl p-4 mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-base">🖥️</span>
+            <span className="text-sm font-semibold text-teal-300">Desktop App — Electron</span>
+          </div>
+          <p className="text-xs text-gray-400 mb-3 leading-relaxed">
+            Wrap your game in an Electron shell and distribute as a Windows <code className="bg-gray-800 px-1 rounded text-teal-300">.exe</code>,
+            Mac <code className="bg-gray-800 px-1 rounded text-teal-300">.dmg</code>,
+            or Linux <code className="bg-gray-800 px-1 rounded text-teal-300">.AppImage</code> — no store cut, no review.
+          </p>
+          <div className="space-y-2 text-xs">
+            {[
+              ["1", "Download Electron config from the API", `GET /desktop/${projectId}/config`],
+              ["2", "Download main.js template",             `GET /desktop/${projectId}/main-js`],
+              ["3", "Run icon converter",                    "scripts/convert-icons-desktop.sh <id>"],
+              ["4", "Build installer",                       "npm run electron:build:win/mac/linux"],
+              ["5", "Publish to itch.io (optional)",        "scripts/publish-itchio.sh <id> user/slug"],
+            ].map(([n, label, cmd]) => (
+              <div key={n} className="flex items-start gap-2">
+                <span className="w-5 h-5 rounded-full bg-teal-500/20 text-teal-300 flex items-center justify-center flex-shrink-0 text-[10px] font-bold">{n}</span>
+                <div>
+                  <span className="text-gray-300">{label}</span>
+                  <code className="block text-teal-400 text-[10px] mt-0.5">{cmd}</code>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <a href={`${import.meta.env.VITE_API_URL || "http://localhost:3000"}/desktop/${projectId}/config`}
+               target="_blank" rel="noreferrer"
+               className="flex-1 text-center px-3 py-2 text-xs bg-teal-800/40 hover:bg-teal-700/40 text-teal-300 rounded-lg border border-teal-700/30 transition-colors">
+              ⬇ Download Electron Config
+            </a>
+            <a href={`${import.meta.env.VITE_API_URL || "http://localhost:3000"}/desktop/${projectId}/main-js`}
+               target="_blank" rel="noreferrer"
+               className="flex-1 text-center px-3 py-2 text-xs bg-teal-800/40 hover:bg-teal-700/40 text-teal-300 rounded-lg border border-teal-700/30 transition-colors">
+              ⬇ Download main.js
+            </a>
           </div>
         </div>
       )}
@@ -1567,8 +1616,9 @@ const PLATFORMS = [
   { id: "web",     icon: "🌐", label: "Web",     sub: "Share a link instantly" },
   { id: "android", icon: "📱", label: "Android", sub: "$25 to publish on Play Store" },
   { id: "ios",     icon: "🍎", label: "iOS",     sub: "$99/yr · Requires Mac to publish" },
+  { id: "desktop", icon: "🖥️", label: "Desktop", sub: "Windows / Mac / Linux — no store cut" },
 ] as const;
-type PlatformId = "web" | "android" | "ios";
+type PlatformId = "web" | "android" | "ios" | "desktop";
 
 function NewGameStudio() {
   const { startPipeline, project, currentStage, logs, phase, error } = usePipeline();
@@ -1725,6 +1775,10 @@ function NewGameStudio() {
                 genre === "match-3"   ? "e.g. A jewel puzzle set underwater with cascading wave combos…" :
                 genre === "idle"      ? "e.g. Start a space colony — tap to mine, buy droids, prestige across galaxies…" :
                 genre === "arcade"    ? "e.g. Pilot a ship dodging asteroid fields while collecting fuel pods…" :
+                genre === "top-down"  ? "e.g. A Zelda-style dungeon explorer — uncover rooms, push crates, fight goblins…" :
+                genre === "sokoban"   ? "e.g. An ice wizard pushes crystals onto glowing floor targets to unlock gates…" :
+                genre === "memory"    ? "e.g. A space-themed memory game — match alien creatures before the clock runs out…" :
+                genre === "trivia"    ? "e.g. A dinosaur trivia challenge — answer facts about prehistoric creatures…" :
                 "e.g. A fast-paced runner where you play as a fox sprinting through a magical forest…"
               }
               value={description}

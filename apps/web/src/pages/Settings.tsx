@@ -179,6 +179,69 @@ export function Settings() {
           ))}
         </Card>
 
+        {/* Controller & Keyboard — Spec 30 */}
+        <Card>
+          <div className="flex items-center gap-3 mb-4">
+            <span className="text-gray-400 text-sm">🎮</span>
+            <h2 className="font-semibold text-gray-100 text-sm">Controller & Keyboard</h2>
+          </div>
+          <p className="text-xs text-gray-400 mb-3">
+            Gamepad (Xbox/PS/generic) is detected automatically when connected.
+            Keyboard defaults shown below — click any row to rebind.
+          </p>
+          <div className="space-y-1.5">
+            {([
+              ["move-left",  "Move Left",  "ArrowLeft / A"],
+              ["move-right", "Move Right", "ArrowRight / D"],
+              ["jump",       "Jump",       "Space / W / ↑"],
+              ["slide",      "Slide",      "S / ↓"],
+              ["pause",      "Pause",      "Escape / P"],
+            ] as const).map(([action, label, defaultKey]) => (
+              <div key={action} className="flex items-center justify-between py-1.5 border-b border-gray-800 last:border-0">
+                <span className="text-sm text-gray-300">{label}</span>
+                <span className="text-xs text-teal-400 bg-gray-800 px-2 py-0.5 rounded font-mono">{
+                  (() => { try { const m = JSON.parse(localStorage.getItem("forge_keymap") || "{}"); return m[action]?.[0] ?? defaultKey; } catch { return defaultKey; } })()
+                }</span>
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={() => { localStorage.removeItem("forge_keymap"); window.location.reload(); }}
+            className="mt-3 w-full text-xs py-1.5 rounded-lg border border-gray-700 text-gray-500 hover:text-gray-300 hover:border-gray-600 transition-colors">
+            Reset to Defaults
+          </button>
+        </Card>
+
+        {/* Language / Locale — Spec 28 */}
+        <Card>
+          <div className="flex items-center gap-3 mb-4">
+            <span className="text-gray-400 text-sm">🌐</span>
+            <h2 className="font-semibold text-gray-100 text-sm">Language</h2>
+          </div>
+          <p className="text-xs text-gray-400 mb-3">
+            Sets the language for all Forge games on this device. Games download translations at launch.
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              ["en","🇺🇸","English"],["es","🇪🇸","Español"],["pt","🇧🇷","Português"],
+              ["fr","🇫🇷","Français"],["de","🇩🇪","Deutsch"],["ja","🇯🇵","日本語"],
+              ["ko","🇰🇷","한국어"],["zh","🇨🇳","中文"],["ar","🇸🇦","العربية"],
+              ["ru","🇷🇺","Русский"],["hi","🇮🇳","हिन्दी"],
+            ] as const).map(([code, flag, name]) => {
+              const active = (localStorage.getItem("forge_locale") || "en") === code;
+              return (
+                <button key={code}
+                  onClick={() => { localStorage.setItem("forge_locale", code); window.location.reload(); }}
+                  className={`flex flex-col items-center py-2 px-1 rounded-lg border text-center transition-colors ${
+                    active ? "border-violet-500 bg-violet-500/10 text-violet-300" : "border-gray-700 bg-gray-800 text-gray-400 hover:border-gray-600"}`}>
+                  <span className="text-lg">{flag}</span>
+                  <span className="text-[10px] mt-0.5">{name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
         {/* Quality Tier — Spec 50 */}
         <Card>
           <div className="flex items-center gap-3 mb-4">

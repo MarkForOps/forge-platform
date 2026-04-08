@@ -311,6 +311,165 @@ const FeedbackReporter = {
   },
 };
 
+// ── CONTROLLER & KEYBOARD SUPPORT (Spec 30) ──────────────────────────────────
+// GamepadManager: polls Gamepad API each frame (Xbox / PS / generic).
+// KeyboardManager: tracks held / just-pressed / just-released keys, rebindable.
+// InputRouter: merges all three input sources (touch, keyboard, gamepad).
+const GamepadMgr = {
+  _gpIdx: null, _prev: {}, _device: 'touch', _onDeviceChange: null,
+  init(onDeviceChange) {
+    this._onDeviceChange = onDeviceChange;
+    window.addEventListener('gamepadconnected', e => {
+      this._gpIdx = e.gamepad.index; this._setDevice('gamepad');
+    });
+    window.addEventListener('gamepaddisconnected', () => {
+      this._gpIdx = null; this._setDevice('touch');
+    });
+    window.addEventListener('keydown', () => {
+      if (this._device !== 'keyboard') this._setDevice('keyboard');
+    });
+  },
+  _setDevice(d) { if (this._device === d) return; this._device = d; this._onDeviceChange?.(d); },
+  poll() {
+    if (this._gpIdx === null) return { connected:false,id:'',jump:false,slide:false,pause:false,confirm:false,cancel:false,moveX:0,moveY:0 };
+    const gp = navigator.getGamepads()[this._gpIdx];
+    if (!gp) return { connected:false,id:'',jump:false,slide:false,pause:false,confirm:false,cancel:false,moveX:0,moveY:0 };
+    const DZ = 0.15;
+    const ax = Math.abs(gp.axes[0]) > DZ ? gp.axes[0] : 0;
+    const ay = Math.abs(gp.axes[1]) > DZ ? gp.axes[1] : 0;
+    const s = { connected:true, id:gp.id,
+      jump:    gp.buttons[0]?.pressed ?? false,
+      slide:   gp.buttons[1]?.pressed ?? false,
+      pause:   gp.buttons[9]?.pressed ?? false,
+      confirm: gp.buttons[0]?.pressed ?? false,
+      cancel:  gp.buttons[1]?.pressed ?? false,
+      moveX: ax, moveY: ay };
+    if (gp.buttons[14]?.pressed) s.moveX = -1;
+    if (gp.buttons[15]?.pressed) s.moveX = 1;
+    const prev = this._prev; this._prev = s;
+    s._justPressed = k => !!s[k] && !prev[k];
+    return s;
+  },
+  get device() { return this._device; },
+};
+
+const KeyboardMgr = {
+  _held: new Set(), _jp: new Set(), _jr: new Set(),
+  _map: {
+    'move-left':  ['ArrowLeft','KeyA'],
+    'move-right': ['ArrowRight','KeyD'],
+    'jump':       ['ArrowUp','KeyW','Space'],
+    'slide':      ['ArrowDown','KeyS'],
+    'pause':      ['Escape','KeyP'],
+    'confirm':    ['Space','Enter'],
+    'cancel':     ['Escape'],
+  },
+  init() {
+    try { const s = localStorage.getItem('forge_keymap'); if (s) this._map = {...this._map,...JSON.parse(s)}; } catch {}
+    window.addEventListener('keydown', e => { if (!this._held.has(e.code)) this._jp.add(e.code); this._held.add(e.code); e.stopPropagation?.(); });
+    window.addEventListener('keyup',   e => { this._held.delete(e.code); this._jr.add(e.code); });
+  },
+  flush() { this._jp.clear(); this._jr.clear(); },
+  isHeld(a)        { return (this._map[a]||[]).some(k=>this._held.has(k)); },
+  isJustPressed(a) { return (this._map[a]||[]).some(k=>this._jp.has(k)); },
+  rebind(action, key) { this._map[action] = [key,...(this._map[action]||[]).slice(1)]; try { localStorage.setItem('forge_keymap',JSON.stringify(this._map)); } catch {} },
+  getBinding(a)    { return this._map[a]?.[0] ?? '—'; },
+  resetDefaults()  { this._map = { 'move-left':['ArrowLeft','KeyA'],'move-right':['ArrowRight','KeyD'],'jump':['ArrowUp','KeyW','Space'],'slide':['ArrowDown','KeyS'],'pause':['Escape','KeyP'],'confirm':['Space','Enter'],'cancel':['Escape'] }; try { localStorage.removeItem('forge_keymap'); } catch {} },
+};
+
+const InputRouter = {
+  _touchMoveX: 0, _touchJump: false, _touchJumpPrev: false, _touchSlide: false,
+  init() {
+    GamepadMgr.init(d => { console.log('Input device:', d); });
+    KeyboardMgr.init();
+  },
+  setTouchMove(x) { this._touchMoveX = x; },
+  setTouchJump(h) { this._touchJumpPrev = this._touchJump; this._touchJump = h; },
+  setTouchSlide(h) { this._touchSlide = h; },
+  read() {
+    const gp = GamepadMgr.poll();
+    const moveX =
+      gp.connected ? gp.moveX :
+      KeyboardMgr.isHeld('move-left')  ? -1 :
+      KeyboardMgr.isHeld('move-right') ?  1 :
+      this._touchMoveX;
+    const jumpHeld    = (gp.connected && gp.jump)    || KeyboardMgr.isHeld('jump')        || this._touchJump;
+    const jumpPressed = (gp.connected && gp._justPressed?.('jump')) || KeyboardMgr.isJustPressed('jump') || (this._touchJump && !this._touchJumpPrev);
+    return {
+      moveX, jumpPressed, jumpHeld,
+      slideHeld:         (gp.connected && gp.slide)   || KeyboardMgr.isHeld('slide')   || this._touchSlide,
+      pauseJustPressed:  (gp.connected && gp._justPressed?.('pause'))   || KeyboardMgr.isJustPressed('pause'),
+      confirmJustPressed:(gp.connected && gp._justPressed?.('confirm')) || KeyboardMgr.isJustPressed('confirm'),
+      cancelJustPressed: (gp.connected && gp._justPressed?.('cancel'))  || KeyboardMgr.isJustPressed('cancel'),
+      device: GamepadMgr.device,
+    };
+  },
+  flush() { KeyboardMgr.flush(); },
+  getPrompt(action) {
+    const d = GamepadMgr.device;
+    if (action==='jump')  return d==='touch'?'TAP':d==='keyboard'?'SPACE':'Ⓐ';
+    if (action==='move')  return d==='touch'?'D-PAD':d==='keyboard'?'← →':'L-STICK';
+    if (action==='pause') return d==='touch'?'II':d==='keyboard'?'ESC':'START';
+    return KeyboardMgr.getBinding(action);
+  },
+};
+InputRouter.init();
+
+// ── i18n ENGINE (Spec 28) ────────────────────────────────────────────────────
+// Locale detection → localStorage → navigator.language → "en" fallback.
+// i18n.t("ui.play") → "Play", i18n.t("ui.level", {n:3}) → "Level 3"
+// RTL: sets document.documentElement.dir automatically.
+const i18n = {
+  _locale: 'en',
+  _data: {},
+  _LOCALES: [
+    { code:'en',dir:'ltr' },{ code:'es',dir:'ltr' },{ code:'pt',dir:'ltr' },
+    { code:'fr',dir:'ltr' },{ code:'de',dir:'ltr' },{ code:'ja',dir:'ltr' },
+    { code:'ko',dir:'ltr' },{ code:'zh',dir:'ltr' },{ code:'ar',dir:'rtl' },
+    { code:'ru',dir:'ltr' },{ code:'hi',dir:'ltr' },
+  ],
+  async init() {
+    const saved = localStorage.getItem('forge_locale');
+    const device = (navigator.language || 'en').split('-')[0];
+    const supported = this._LOCALES.find(l => l.code === device);
+    this._locale = saved || (supported ? device : 'en');
+    await this._load(this._locale);
+    const lc = this._LOCALES.find(l => l.code === this._locale);
+    document.documentElement.dir = lc ? lc.dir : 'ltr';
+    window.dispatchEvent(new CustomEvent('locale-ready', { detail: this._locale }));
+  },
+  async setLocale(code) {
+    this._locale = code;
+    localStorage.setItem('forge_locale', code);
+    await this._load(code);
+    const lc = this._LOCALES.find(l => l.code === code);
+    document.documentElement.dir = lc ? lc.dir : 'ltr';
+    window.dispatchEvent(new CustomEvent('locale-changed', { detail: code }));
+  },
+  async _load(code) {
+    try {
+      const api = window.FORGE_API_BASE || '';
+      const r = await fetch(api + '/content/i18n/' + code + '.json');
+      if (r.ok) { this._data = await r.json(); return; }
+    } catch {}
+    // Fallback: try inline en strings
+    this._data = { ui:{ play:'Play', settings:'Settings', back:'Back', retry:'Try Again',
+      next:'Next Level', menu:'Menu', pause:'Pause', resume:'Resume', loading:'Loading...',
+      levelComplete:'Level Complete!', levelFailed:'So close!', newHighScore:'New Best!',
+      tapToStart:'Tap to Start', score:'Score', best:'Best', level:'Level {{n}}' } };
+  },
+  t(key, vars) {
+    const val = key.split('.').reduce((o,k) => o && o[k], this._data) ?? key;
+    if (!vars || typeof val !== 'string') return val;
+    return val.replace(/\{\{(\w+)\}\}/g, (_,k) => String(vars[k] ?? k));
+  },
+  get isRTL() { const lc = this._LOCALES.find(l=>l.code===this._locale); return lc?.dir==='rtl'; },
+  get currentLocale() { return this._locale; },
+  get supportedLocales() { return this._LOCALES; },
+  formatNumber(n) { try { return new Intl.NumberFormat(this._locale).format(n); } catch { return String(n); } },
+};
+i18n.init();
+
 // ── RETIREMENT NOTICE (Spec 41) ───────────────────────────────────────────────
 // Polls the API once at boot; if the game is retiring, shows a dismissible banner.
 const RetirementNotice = {
