@@ -13,6 +13,11 @@ RULES:
 - Use coloured shapes for all entities. The preload() method already handles custom sprites — do NOT remove it.
 - The game must be fully playable: main menu → running → game over → restart.
 - Do NOT remove or modify ColdOpenScene or the DailyReward popup — they are pre-built retention systems.
+- CRITICAL — Phaser 3 Graphics API ONLY. These Canvas 2D methods DO NOT EXIST on Phaser Graphics objects and will crash the game:
+  save(), restore(), translate(), scale(), rotate(), createLinearGradient(), createRadialGradient(),
+  setTransform(), resetTransform(), drawImage(), clip(), getContext().
+- Always use ABSOLUTE canvas coordinates. Never use translate() to offset drawing.
+- For gradients use fillGradientStyle(topLeft, topRight, bottomLeft, bottomRight, alpha) then fillRect().
 
 CUSTOM SPRITES — window.FORGE_SPRITES is pre-populated with uploaded art URLs:
   { player: { idle, walk }, background: { layer1 } }

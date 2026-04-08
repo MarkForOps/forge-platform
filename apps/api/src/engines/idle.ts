@@ -7,7 +7,12 @@ RULES:
 - Canvas 480x800, Phaser.AUTO renderer.
 - Use ONLY coloured shapes/rects/circles — no image files.
 - Must include: tap to earn, 5 producers with increasing cost, prestige button unlocked at milestone.
-- Do NOT remove or modify DailyReward, ForgeAudio calls, or the preload() method — they are pre-built systems.`;
+- Do NOT remove or modify DailyReward, ForgeAudio calls, or the preload() method — they are pre-built systems.
+- CRITICAL — Phaser 3 Graphics API ONLY. These Canvas 2D methods DO NOT EXIST on Phaser Graphics objects and will crash the game:
+  save(), restore(), translate(), scale(), rotate(), createLinearGradient(), createRadialGradient(),
+  setTransform(), resetTransform(), drawImage(), clip(), getContext().
+- Always use ABSOLUTE canvas coordinates. Never use translate() to offset drawing.
+- For gradients use fillGradientStyle(topLeft, topRight, bottomLeft, bottomRight, alpha) then fillRect().`;
 
 export const IDLE_SCAFFOLD = `
 const W = 480, H = 800;

@@ -10,6 +10,11 @@ RULES:
 - Use coloured shapes/rects/circles for all entities. The preload() method handles custom sprites — do NOT remove it.
 - Must include: main menu, game loop, score, lives/timer, game over with restart.
 - Do NOT remove or modify ColdOpenScene, DailyReward, or ForgeAudio calls — they are pre-built systems.
+- CRITICAL — Phaser 3 Graphics API ONLY. These Canvas 2D methods DO NOT EXIST on Phaser Graphics objects and will crash the game:
+  save(), restore(), translate(), scale(), rotate(), createLinearGradient(), createRadialGradient(),
+  setTransform(), resetTransform(), drawImage(), clip(), getContext().
+- Always use ABSOLUTE canvas coordinates. Never use translate() to offset drawing.
+- For gradients use fillGradientStyle(topLeft, topRight, bottomLeft, bottomRight, alpha) then fillRect().
 
 CUSTOM SPRITES — window.FORGE_SPRITES may contain { player: { idle }, background: { layer1 } }.
 The scaffold's preload() loads these; use this.textures.exists() to swap sprites for shapes in draw().`;
