@@ -47,9 +47,8 @@ export function usePipeline() {
       // 2. Kick off pipeline
       setPhase("running");
       await api.startPipeline(newProject.id);
-      return newProject.id;
 
-      // 3. Open SSE stream
+      // 3. Open SSE stream to receive live log updates
       const apiBase = import.meta.env.VITE_API_URL || "http://localhost:3000";
       const es = new EventSource(
         `${apiBase}/projects/${newProject.id}/pipeline/status`,
@@ -65,6 +64,8 @@ export function usePipeline() {
         if (data.stage === "error")   { setPhase("error"); setError("Pipeline failed — check logs."); es.close(); }
       };
       es.onerror = () => { /* SSE reconnects automatically */ };
+
+      return newProject.id;
     } catch (err: any) {
       setPhase("error");
       setError(err?.response?.data?.error ?? err?.message ?? "Something went wrong");
