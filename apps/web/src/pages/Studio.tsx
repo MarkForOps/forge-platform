@@ -166,18 +166,89 @@ function GamePreview({ projectId }: { projectId: string }) {
 }
 
 // ── Assets Manager ─────────────────────────────────────────────────────────────
-// Entity definitions: the types of game entities and their animation poses
-const ENTITY_DEFS: { id: string; label: string; icon: string; poses: string[] }[] = [
-  { id: "player",      label: "Player / Hero",     icon: "🦸", poses: ["idle", "walk", "jump", "fall", "attack", "hurt", "death"] },
-  { id: "enemy",       label: "Enemy (type 1)",     icon: "👾", poses: ["idle", "walk", "attack", "hurt", "death"] },
-  { id: "enemy2",      label: "Enemy (type 2)",     icon: "🤖", poses: ["idle", "walk", "attack", "hurt"] },
-  { id: "boss",        label: "Boss",               icon: "💀", poses: ["idle", "attack", "hurt", "death"] },
-  { id: "collectible", label: "Collectible / Coin", icon: "⭐", poses: ["default", "spin"] },
-  { id: "prop1",       label: "Prop / Item A",      icon: "📦", poses: ["default"] },
-  { id: "prop2",       label: "Prop / Item B",      icon: "🧪", poses: ["default"] },
-  { id: "hazard",      label: "Hazard / Obstacle",  icon: "⚡", poses: ["default"] },
-  { id: "background",  label: "Background Scene",   icon: "🌄", poses: ["layer1", "layer2"] },
-];
+type EntityDef = { id: string; label: string; icon: string; poses: string[]; corePoses?: string[] };
+
+function getEntityDefs(genre: string | undefined): EntityDef[] {
+  const g = (genre ?? "").toLowerCase();
+
+  if (g.includes("match") || g.includes("match-3") || g.includes("match3"))
+    return [
+      { id: "gem1",       label: "Gem — Color 1",     icon: "💎", poses: ["default"] },
+      { id: "gem2",       label: "Gem — Color 2",     icon: "🔵", poses: ["default"] },
+      { id: "gem3",       label: "Gem — Color 3",     icon: "🟡", poses: ["default"] },
+      { id: "gem4",       label: "Gem — Color 4",     icon: "🟢", poses: ["default"] },
+      { id: "gem5",       label: "Gem — Color 5",     icon: "🟣", poses: ["default"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+    ];
+
+  if (g.includes("runner") || g.includes("endless"))
+    return [
+      { id: "player",     label: "Player / Hero",     icon: "🦸", poses: ["idle", "run", "jump", "fall", "death"], corePoses: ["idle", "run", "jump"] },
+      { id: "obstacle1",  label: "Obstacle (type 1)", icon: "⚡", poses: ["default"] },
+      { id: "obstacle2",  label: "Obstacle (type 2)", icon: "🪨", poses: ["default"] },
+      { id: "collectible",label: "Collectible",       icon: "⭐", poses: ["default"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1", "layer2"] },
+    ];
+
+  if (g.includes("idle") || g.includes("clicker") || g.includes("incremental"))
+    return [
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+      { id: "producer1",  label: "Producer 1 (icon)", icon: "🏭", poses: ["default"] },
+      { id: "producer2",  label: "Producer 2 (icon)", icon: "⚙️", poses: ["default"] },
+      { id: "producer3",  label: "Producer 3 (icon)", icon: "🤖", poses: ["default"] },
+      { id: "producer4",  label: "Producer 4 (icon)", icon: "🚀", poses: ["default"] },
+      { id: "producer5",  label: "Producer 5 (icon)", icon: "💰", poses: ["default"] },
+    ];
+
+  if (g.includes("arcade"))
+    return [
+      { id: "player",     label: "Player",            icon: "🚀", poses: ["idle", "hurt", "death"], corePoses: ["idle"] },
+      { id: "enemy",      label: "Enemy / Obstacle",  icon: "👾", poses: ["default"] },
+      { id: "collectible",label: "Collectible",       icon: "⭐", poses: ["default"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+    ];
+
+  if (g.includes("top-down") || g.includes("topdown") || g.includes("adventure") || g.includes("rpg"))
+    return [
+      { id: "player",     label: "Player",            icon: "🦸", poses: ["down", "up", "left", "right"], corePoses: ["down", "up"] },
+      { id: "npc",        label: "NPC / Ally",        icon: "💬", poses: ["default"] },
+      { id: "enemy",      label: "Enemy",             icon: "👾", poses: ["default"] },
+      { id: "collectible",label: "Item / Collectible",icon: "⭐", poses: ["default"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+    ];
+
+  if (g.includes("sokoban") || g.includes("puzzle") || g.includes("sliding"))
+    return [
+      { id: "player",     label: "Player",            icon: "🦸", poses: ["down", "up", "left", "right"], corePoses: ["down", "up"] },
+      { id: "box",        label: "Box / Crate",       icon: "📦", poses: ["default", "on-target"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+    ];
+
+  if (g.includes("memory") || g.includes("card"))
+    return [
+      { id: "cardback",   label: "Card Back",         icon: "🃏", poses: ["default"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+    ];
+
+  if (g.includes("trivia") || g.includes("quiz"))
+    return [
+      { id: "mascot",     label: "Mascot / Character",icon: "🦸", poses: ["idle", "correct", "wrong"], corePoses: ["idle"] },
+      { id: "background", label: "Background Scene",  icon: "🌄", poses: ["layer1"] },
+    ];
+
+  // Default — platformer
+  return [
+    { id: "player",      label: "Player / Hero",     icon: "🦸", poses: ["idle", "walk", "jump", "fall", "attack", "hurt", "death"], corePoses: ["idle", "walk", "jump"] },
+    { id: "enemy",       label: "Enemy (type 1)",     icon: "👾", poses: ["idle", "walk", "attack", "hurt", "death"] },
+    { id: "enemy2",      label: "Enemy (type 2)",     icon: "🤖", poses: ["idle", "walk", "attack", "hurt"] },
+    { id: "boss",        label: "Boss",               icon: "💀", poses: ["idle", "attack", "hurt", "death"] },
+    { id: "collectible", label: "Collectible / Coin", icon: "⭐", poses: ["default", "spin"] },
+    { id: "prop1",       label: "Prop / Item A",      icon: "📦", poses: ["default"] },
+    { id: "prop2",       label: "Prop / Item B",      icon: "🧪", poses: ["default"] },
+    { id: "hazard",      label: "Hazard / Obstacle",  icon: "⚡", poses: ["default"] },
+    { id: "background",  label: "Background Scene",   icon: "🌄", poses: ["layer1", "layer2"] },
+  ];
+}
 
 function SpriteSlot({ projectId, entity, pose, sprites, onUploaded }: {
   projectId: string; entity: string; pose: string;
@@ -239,19 +310,41 @@ function SpriteSlot({ projectId, entity, pose, sprites, onUploaded }: {
   );
 }
 
-function AssetsManager({ projectId }: { projectId: string }) {
+function getArtHint(genre: string | undefined): React.ReactNode {
+  const g = (genre ?? "").toLowerCase();
+  if (g.includes("match") || g.includes("match-3") || g.includes("match3"))
+    return <span>Upload a PNG for each gem colour to replace the generated shapes. <strong className="text-gray-400">Transparent background recommended.</strong> The engine resizes tiles automatically to fit the grid.</span>;
+  if (g.includes("idle") || g.includes("clicker"))
+    return <span>Upload icons for each producer and a background scene. <strong className="text-gray-400">Square PNGs with transparent backgrounds</strong> work best for producer icons.</span>;
+  if (g.includes("memory") || g.includes("card"))
+    return <span>Upload a custom <strong className="text-gray-400">card back</strong> design. Card faces are generated from the theme automatically.</span>;
+  if (g.includes("trivia") || g.includes("quiz"))
+    return <span>Upload a mascot with <strong className="text-gray-400">idle</strong>, <strong className="text-gray-400">correct</strong>, and <strong className="text-gray-400">wrong</strong> reaction poses to bring your quiz to life.</span>;
+  if (g.includes("top-down") || g.includes("topdown") || g.includes("sokoban") || g.includes("puzzle"))
+    return <span>Upload sprites for each facing direction (<strong className="text-gray-400">down, up, left, right</strong>). <strong className="text-gray-400">Down</strong> is used as the default when others are missing.</span>;
+  // runner / platformer / arcade / default — keep the full animation explainer
+  return null;
+}
+
+function AssetsManager({ projectId, genre }: { projectId: string; genre?: string }) {
   const [sprites, setSprites]         = useState<Record<string, Record<string, { url: string }>>>({});
-  const [expanded, setExpanded]       = useState<string>("player");
+  const [expanded, setExpanded]       = useState<string>("");
   const [rebuildNeeded, setRebuildNeeded] = useState(false);
 
+  const entityDefs = getEntityDefs(genre);
+
   useEffect(() => {
+    setExpanded(entityDefs[0]?.id ?? "");
     api.getSprites(projectId).then(s => setSprites(s)).catch(() => {});
-  }, [projectId]);
+  }, [projectId, genre]);
 
   const handleUploaded = () => {
     setRebuildNeeded(true);
     api.getSprites(projectId).then(s => setSprites(s)).catch(() => {});
   };
+
+  const customHint = getArtHint(genre);
+  const showFullAnimationExplainer = !customHint;
 
   return (
     <div className="flex flex-col gap-2">
@@ -260,31 +353,37 @@ function AssetsManager({ projectId }: { projectId: string }) {
         <h2 className="text-sm font-semibold text-gray-300">Character & Asset Art</h2>
       </div>
 
-      {/* Animation explainer */}
+      {/* Genre-aware art hint */}
       <div className="bg-gray-900 border border-gray-800 rounded-xl px-3 py-2.5 mb-1 space-y-2">
-        <p className="text-xs font-semibold text-gray-300">How animation works</p>
-        <div className="space-y-1.5 text-[11px] text-gray-500 leading-relaxed">
-          <div className="flex gap-2">
-            <span className="text-violet-400 font-bold mt-px flex-shrink-0">1 frame</span>
-            <span>The game uses your image as-is. It automatically applies <strong className="text-gray-400">squash & stretch</strong> transforms — idle breathing, a forward lean while running, a tall stretch in the air, and a wide squash on landing. No extra work from you.</span>
+        {showFullAnimationExplainer ? (<>
+          <p className="text-xs font-semibold text-gray-300">How animation works</p>
+          <div className="space-y-1.5 text-[11px] text-gray-500 leading-relaxed">
+            <div className="flex gap-2">
+              <span className="text-violet-400 font-bold mt-px flex-shrink-0">1 frame</span>
+              <span>The game uses your image as-is. It automatically applies <strong className="text-gray-400">squash & stretch</strong> transforms — idle breathing, a forward lean while running, a tall stretch in the air, and a wide squash on landing.</span>
+            </div>
+            <div className="flex gap-2">
+              <span className="text-violet-400 font-bold mt-px flex-shrink-0">3 frames</span>
+              <span>Upload <strong className="text-gray-400">idle</strong>, <strong className="text-gray-400">walk/run</strong>, and <strong className="text-gray-400">jump</strong> as separate PNGs for real pose changes with squash/stretch still applied on top.</span>
+            </div>
+            <div className="flex gap-2">
+              <span className="text-violet-400 font-bold mt-px flex-shrink-0">All frames</span>
+              <span>Fill every pose slot for full expressive coverage.</span>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <span className="text-violet-400 font-bold mt-px flex-shrink-0">3 frames</span>
-            <span>Upload <strong className="text-gray-400">idle</strong>, <strong className="text-gray-400">walk</strong>, and <strong className="text-gray-400">jump</strong> as separate PNGs. The game automatically swaps between them based on the player's state. This gives you real pose changes with the squash/stretch still applied on top.</span>
-          </div>
-          <div className="flex gap-2">
-            <span className="text-violet-400 font-bold mt-px flex-shrink-0">7 frames</span>
-            <span>Fill all pose slots (fall, attack, hurt, death) for full expressive coverage.</span>
-          </div>
-        </div>
-        <p className="text-[10px] text-gray-600 border-t border-gray-800 pt-2 mt-1">
-          All images should be PNG with a transparent background. Face your character to the <strong>right</strong> — the engine mirrors it automatically when moving left.
-        </p>
+          <p className="text-[10px] text-gray-600 border-t border-gray-800 pt-2 mt-1">
+            PNG with transparent background. Face your character to the <strong>right</strong> — the engine mirrors it when moving left.
+          </p>
+        </>) : (
+          <p className="text-[11px] text-gray-500 leading-relaxed">{customHint}</p>
+        )}
       </div>
 
-      {ENTITY_DEFS.map(ent => {
+      {entityDefs.map(ent => {
         const isOpen = expanded === ent.id;
         const uploadedCount = Object.keys(sprites[ent.id] ?? {}).length;
+        const core = ent.corePoses ?? [];
+        const optional = ent.poses.filter(p => !core.includes(p));
         return (
           <div key={ent.id} className="border border-gray-800 rounded-xl overflow-hidden">
             <button onClick={() => setExpanded(isOpen ? "" : ent.id)}
@@ -302,28 +401,26 @@ function AssetsManager({ projectId }: { projectId: string }) {
             </button>
             {isOpen && (
               <div className="p-3 bg-gray-900/30">
-                {ent.id === "player" && (
+                {core.length > 0 && (
                   <div className="mb-2">
                     <p className="text-[10px] text-violet-400/80 font-semibold uppercase tracking-wide mb-1.5">
-                      Core poses — upload these first
+                      Core — upload these first
                     </p>
                     <div className="grid grid-cols-3 gap-2 mb-3">
-                      {["idle","walk","jump"].map(pose => (
+                      {core.map(pose => (
                         <div key={pose} className="ring-1 ring-violet-500/40 rounded-lg overflow-hidden">
                           <SpriteSlot projectId={projectId} entity={ent.id} pose={pose}
                             sprites={sprites} onUploaded={handleUploaded} />
                         </div>
                       ))}
                     </div>
-                    <p className="text-[10px] text-gray-600 mb-2 uppercase tracking-wide font-semibold">Optional poses</p>
+                    {optional.length > 0 && <p className="text-[10px] text-gray-600 mb-2 uppercase tracking-wide font-semibold">Optional poses</p>}
                   </div>
                 )}
                 <div className="grid grid-cols-4 gap-2">
-                  {ent.poses
-                    .filter(p => ent.id !== "player" || !["idle","walk","jump"].includes(p))
-                    .map(pose => (
-                      <SpriteSlot key={pose} projectId={projectId} entity={ent.id} pose={pose}
-                        sprites={sprites} onUploaded={handleUploaded} />
+                  {optional.map(pose => (
+                    <SpriteSlot key={pose} projectId={projectId} entity={ent.id} pose={pose}
+                      sprites={sprites} onUploaded={handleUploaded} />
                   ))}
                 </div>
               </div>
@@ -1074,10 +1171,12 @@ function ExistingProjectStudio({ id }: { id: string }) {
                   className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-green-500 hover:bg-green-400 text-black font-semibold rounded-xl text-sm transition-colors">
                   <Gamepad2 className="w-4 h-4" /> Play Your Game
                 </a>
-                <Link to={`/studio/${project.id}/levels`}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm transition-colors">
-                  <Wand2 className="w-4 h-4" /> Open Level Editor
-                </Link>
+                {["platformer", "top-down", "topdown", "sokoban", "puzzle"].some(g => (project.genre ?? "").toLowerCase().includes(g)) && (
+                  <Link to={`/studio/${project.id}/levels`}
+                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm transition-colors">
+                    <Wand2 className="w-4 h-4" /> Open Level Editor
+                  </Link>
+                )}
                 <button onClick={handleRebuild} disabled={rebuilding}
                   className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-gray-500 rounded-xl text-xs transition-colors disabled:opacity-50">
                   {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
@@ -1100,30 +1199,38 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
           {/* Right panel — Assets / Platforms / Scoring tabs */}
           <Card className="lg:col-span-2 flex flex-col gap-0">
-            {/* Tab bar */}
-            <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4">
-              {(["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops", "achievements", "support", "retire"] as const).map(tab => (
-                <button key={tab} onClick={() => setRightTab(tab as any)}
-                  className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
-                  { tab === "assets"      ? "🎨 Art"
-                  : tab === "levels"      ? "🗺 Levels"
-                  : tab === "pacing"      ? "⚡ Pacing"
-                  : tab === "splash"      ? "🎬 Splash"
-                  : tab === "scoring"     ? "⭐ Scoring"
-                  : tab === "store"       ? "📸 Store"
-                  : tab === "platforms"   ? "📱 Platforms"
-                  : tab === "leaderboard"  ? "🏆 Leaderboard"
-                  : tab === "health"       ? "❤️ Health"
-                  : tab === "experiments"   ? "🧪 A/B"
-                  : tab === "liveops"       ? "📅 Events"
-                  : tab === "achievements"  ? "🏆 Achieve"
-                  : tab === "support"       ? "🎫 Support"
-                  :                          "🏚 Retire" }
-                </button>
-              ))}
-            </div>
+            {/* Tab bar — genre-aware: hide tabs that don't apply */}
+            {(() => {
+              const g = (project.genre ?? "").toLowerCase();
+              const hasLevels = ["platformer", "top-down", "topdown", "sokoban", "puzzle", "arcade"].some(k => g.includes(k));
+              const allTabs = ["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops", "achievements", "support", "retire"] as const;
+              const visibleTabs = allTabs.filter(t => t !== "levels" || hasLevels);
+              return (
+                <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4 overflow-x-auto">
+                  {visibleTabs.map(tab => (
+                    <button key={tab} onClick={() => setRightTab(tab as any)}
+                      className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
+                      { tab === "assets"      ? "🎨 Art"
+                      : tab === "levels"      ? "🗺 Levels"
+                      : tab === "pacing"      ? "⚡ Pacing"
+                      : tab === "splash"      ? "🎬 Splash"
+                      : tab === "scoring"     ? "⭐ Scoring"
+                      : tab === "store"       ? "📸 Store"
+                      : tab === "platforms"   ? "📱 Platforms"
+                      : tab === "leaderboard"  ? "🏆 Leaderboard"
+                      : tab === "health"       ? "❤️ Health"
+                      : tab === "experiments"   ? "🧪 A/B"
+                      : tab === "liveops"       ? "📅 Events"
+                      : tab === "achievements"  ? "🏆 Achieve"
+                      : tab === "support"       ? "🎫 Support"
+                      :                          "🏚 Retire" }
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
 
-            {rightTab === "assets"      && <AssetsManager projectId={project.id} />}
+            {rightTab === "assets"      && <AssetsManager projectId={project.id} genre={project.genre} />}
             {rightTab === "levels"      && <LevelsPanel projectId={project.id} />}
             {rightTab === "pacing"      && <PacingDesigner projectId={project.id} />}
             {rightTab === "platforms"   && (
