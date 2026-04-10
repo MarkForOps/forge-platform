@@ -8,7 +8,7 @@ import { CollabPresence }       from "../components/studio/CollabPresence";
 import { VersionDiff }          from "../components/version/VersionDiff";
 import { RetirementFlow }       from "../components/retirement/RetirementFlow";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download, Share2, Play } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -1173,6 +1173,90 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
         {/* ── Main content ─────────────────────────────────────────── */}
         <main className="flex-1 min-w-0 overflow-y-auto px-6 py-6" style={{ background: "var(--forge-bg)" }}>
+
+          {/* Workspace header */}
+          <div className="mb-6">
+            {/* Tag pills */}
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
+              {project.genre && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border capitalize"
+                  style={{ borderColor: "var(--forge-border-mid)", color: "var(--forge-text-2)", background: "var(--forge-surface)" }}>
+                  {project.genre}
+                </span>
+              )}
+              {((project as any).targetPlatforms ?? ["web"]).map((p: string) => (
+                <span key={p} className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border capitalize"
+                  style={{ borderColor: "var(--forge-border-mid)", color: "var(--forge-text-2)", background: "var(--forge-surface)" }}>
+                  {p}
+                </span>
+              ))}
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border"
+                style={{
+                  borderColor: isReady ? "rgba(74,222,128,0.3)" : isBuilding ? "rgba(59,130,246,0.3)" : "rgba(239,68,68,0.3)",
+                  color:       isReady ? "#4ade80"              : isBuilding ? "#93c5fd"               : "#f87171",
+                  background:  isReady ? "rgba(74,222,128,0.08)": isBuilding ? "rgba(59,130,246,0.08)" : "rgba(239,68,68,0.08)",
+                }}>
+                {isReady ? "Stable" : isBuilding ? "Building…" : "Build failed"}
+              </span>
+            </div>
+
+            {/* Title + subtitle */}
+            <h1 className="text-2xl font-bold tracking-tight mb-1" style={{ color: "var(--forge-text-1)" }}>
+              Designer workspace
+            </h1>
+            <p className="text-sm mb-4 max-w-xl" style={{ color: "var(--forge-text-2)" }}>
+              {project.title ? `${project.title} — ` : ""}{project.description}
+            </p>
+
+            {/* Action buttons */}
+            <div className="flex items-center gap-3 mb-6">
+              <button
+                onClick={() => { navigator.clipboard.writeText(api.playUrl(project.id)); }}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition-colors hover:bg-white/[0.04]"
+                style={{ borderColor: "var(--forge-border-mid)", color: "var(--forge-text-2)" }}>
+                <Share2 className="w-3.5 h-3.5" /> Share preview
+              </button>
+              <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors"
+                style={{ background: isReady ? "var(--forge-violet)" : "var(--forge-surface-2)", opacity: isReady ? 1 : 0.5, pointerEvents: isReady ? "auto" : "none" }}>
+                <Play className="w-3.5 h-3.5" /> Launch preview
+              </a>
+            </div>
+
+            {/* Metric cards */}
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                {
+                  label: "STAGES COMPLETE",
+                  value: isReady ? "7 / 7" : `${Math.max(0, currentStage - 1)} / 7`,
+                  sub:   isReady ? "All pipeline stages done" : `Current: ${STAGE_NAMES[currentStage - 1] ?? "Starting…"}`,
+                  dot:   isReady ? "#4ade80" : "var(--forge-violet)",
+                },
+                {
+                  label: "BUILD PROGRESS",
+                  value: (isReady ? "100" : progress) + "%",
+                  sub:   isReady ? "Strong visual system with room to refine" : isBuilding ? "Compiling…" : "Awaiting build",
+                  dot:   isReady ? "#4ade80" : isBuilding ? "var(--forge-violet)" : "#6b7280",
+                },
+                {
+                  label: "RELEASE STATE",
+                  value: isReady ? "Stable" : isFailed ? "Failed" : "Pending",
+                  sub:   isReady ? "Ready for internal review and handoff" : isFailed ? "Fix required before publish" : "Complete build to continue",
+                  dot:   isReady ? "#4ade80" : isFailed ? "#f87171" : "#6b7280",
+                },
+              ].map(({ label, value, sub, dot }) => (
+                <div key={label} className="rounded-xl px-4 py-3.5" style={{ background: "var(--forge-surface)", border: "1px solid var(--forge-border)" }}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--forge-text-3)" }}>{label}</span>
+                    <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: dot }} />
+                  </div>
+                  <p className="text-xl font-bold mb-0.5" style={{ color: "var(--forge-text-1)" }}>{value}</p>
+                  <p className="text-[11px] leading-snug" style={{ color: "var(--forge-text-3)" }}>{sub}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {isFailed && (
             <div className="rounded-xl px-4 py-3 mb-5 text-sm flex items-center gap-2"
               style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171" }}>
@@ -1183,7 +1267,22 @@ function ExistingProjectStudio({ id }: { id: string }) {
           {isReady && <div className="mb-5"><GamePreview projectId={project.id} /></div>}
 
           {/* Active panel */}
-          <div className="rounded-2xl p-5" style={{ background: "var(--forge-surface)", border: "1px solid var(--forge-border)" }}>
+          <div className="rounded-2xl overflow-hidden" style={{ background: "var(--forge-surface)", border: "1px solid var(--forge-border)" }}>
+            {/* Panel header bar */}
+            <div className="flex items-center justify-between px-5 py-3"
+              style={{ borderBottom: "1px solid var(--forge-border)", background: "var(--forge-surface-2)" }}>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "var(--forge-text-3)" }}>
+                  {NAV_ITEMS.find(n => n.tab === rightTab)?.icon} {NAV_ITEMS.find(n => n.tab === rightTab)?.label}
+                </p>
+              </div>
+              {isBuilding && (
+                <div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--forge-violet)" }}>
+                  <Loader2 className="w-3 h-3 animate-spin" /> Building…
+                </div>
+              )}
+            </div>
+            <div className="p-5">
             {rightTab === "assets"      && <AssetsManager projectId={project.id} genre={project.genre} />}
             {rightTab === "levels"      && <LevelsPanel projectId={project.id} />}
             {rightTab === "pacing"      && <PacingDesigner projectId={project.id} />}
@@ -1199,12 +1298,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
             {rightTab === "support"     && <SupportInbox         projectId={project.id} />}
             {rightTab === "retire"      && <RetirementFlow projectId={project.id} status={project.status} onUpdate={() => window.location.reload()} />}
             {diffVersions && <VersionDiff projectId={project.id} fromVersion={diffVersions.from} toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />}
-            {isBuilding && (
-              <div className="mt-4 flex items-center gap-2 text-sm border-t pt-4"
-                style={{ color: "var(--forge-violet)", borderColor: "var(--forge-border)" }}>
-                <Loader2 className="w-4 h-4 animate-spin" /> Build in progress — this page updates automatically.
-              </div>
-            )}
+            </div>{/* /p-5 */}
           </div>
         </main>
 
@@ -1258,6 +1352,52 @@ function ExistingProjectStudio({ id }: { id: string }) {
               {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
               {isBuilding ? "Building…" : isFailed ? "Retry Build" : "Rebuild"}
             </button>
+          </div>
+
+          {/* Style tokens */}
+          <div className="mt-5 mb-4">
+            <p className="text-[10px] font-semibold uppercase tracking-widest mb-2"
+              style={{ color: "var(--forge-text-3)" }}>Style tokens</p>
+            <div className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--forge-border)" }}>
+              {[
+                { label: "Primary accent",   value: "Blue",     swatch: "#3b82f6" },
+                { label: "Secondary accent",  value: "Teal",     swatch: "#14b8a6" },
+                { label: "Surface mode",      value: "Graphite", swatch: "#1c1c20" },
+              ].map(({ label, value, swatch }, i, arr) => (
+                <div key={label} className="flex items-center justify-between px-3 py-2"
+                  style={{ borderBottom: i < arr.length - 1 ? "1px solid var(--forge-border)" : "none", background: "var(--forge-bg)" }}>
+                  <span className="text-[11px]" style={{ color: "var(--forge-text-3)" }}>{label}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: swatch }} />
+                    <span className="text-[11px] font-semibold" style={{ color: "var(--forge-text-1)" }}>{value}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Selected panel context */}
+          <div className="rounded-xl p-3" style={{ background: "rgba(59,130,246,0.10)", border: "1px solid rgba(59,130,246,0.20)" }}>
+            <p className="text-[10px] font-semibold uppercase tracking-widest mb-1" style={{ color: "#93c5fd" }}>Active panel</p>
+            <p className="text-xs font-semibold capitalize mb-0.5" style={{ color: "var(--forge-text-1)" }}>
+              {NAV_ITEMS.find(n => n.tab === rightTab)?.label ?? rightTab}
+            </p>
+            <p className="text-[11px] leading-snug" style={{ color: "var(--forge-text-3)" }}>
+              {rightTab === "assets"      ? "Upload art, manage sprite sheets and audio." :
+               rightTab === "pacing"     ? "Control difficulty curves and session length." :
+               rightTab === "splash"     ? "Design your brand splash screen and onboarding." :
+               rightTab === "scoring"    ? "Configure point systems and combo multipliers." :
+               rightTab === "store"      ? "Set up app-store screenshots and metadata." :
+               rightTab === "platforms"  ? "Target platforms and size budgets." :
+               rightTab === "leaderboard"? "Global and friend leaderboard settings." :
+               rightTab === "health"     ? "Error rates, session health and crash tracking." :
+               rightTab === "experiments"? "A/B test variants and conversion metrics." :
+               rightTab === "liveops"    ? "Seasonal events, daily challenges, calendars." :
+               rightTab === "achievements"? "Badges, milestones and unlock conditions." :
+               rightTab === "support"    ? "Player support inbox and ticket history." :
+               rightTab === "retire"     ? "Archive or sunset this project." :
+                                          "Configure this section of your project."}
+            </p>
           </div>
 
           <SlugEditor projectId={project.id} currentSlug={(project as any).slug} />
