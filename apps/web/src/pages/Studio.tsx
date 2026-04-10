@@ -8,7 +8,7 @@ import { CollabPresence }       from "../components/studio/CollabPresence";
 import { VersionDiff }          from "../components/version/VersionDiff";
 import { RetirementFlow }       from "../components/retirement/RetirementFlow";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download, Share2, Play, Settings, Sparkles } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download, Share2, Play, Settings, Palette, Map, Film, Star, Camera, Trophy, Heart, FlaskConical, Calendar, Award, MessageCircle, Archive } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -1079,66 +1079,28 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const g = (project.genre ?? "").toLowerCase();
   const hasLevels = ["platformer", "top-down", "topdown", "sokoban", "puzzle", "arcade"].some(k => g.includes(k));
 
-  // Icon-only tool rail — maps to key tab groups
-  const TOOL_ITEMS: { tab: typeof rightTab; Icon: React.ElementType }[] = [
-    { tab: "assets",    Icon: ImageIcon  },
-    { tab: "pacing",    Icon: Zap        },
-    { tab: "splash",    Icon: Monitor    },
-    { tab: "store",     Icon: Smartphone },
-    { tab: "support",   Icon: Settings   },
-  ];
-
-  const NAV_ITEMS: { tab: typeof rightTab; icon: string; label: string }[] = [
-    { tab: "assets",       icon: "🎨", label: "Art"          },
-    ...(hasLevels ? [{ tab: "levels" as typeof rightTab, icon: "🗺", label: "Levels" }] : []),
-    { tab: "pacing",       icon: "⚡", label: "Pacing"       },
-    { tab: "splash",       icon: "🎬", label: "Splash"       },
-    { tab: "scoring",      icon: "⭐", label: "Scoring"      },
-    { tab: "store",        icon: "📸", label: "Store"        },
-    { tab: "platforms",    icon: "📱", label: "Platforms"    },
-    { tab: "leaderboard",  icon: "🏆", label: "Leaderboard"  },
-    { tab: "health",       icon: "❤️",  label: "Health"      },
-    { tab: "experiments",  icon: "🧪", label: "A/B Tests"    },
-    { tab: "liveops",      icon: "📅", label: "Live Ops"     },
-    { tab: "achievements", icon: "🏅", label: "Achievements" },
-    { tab: "support",      icon: "🎫", label: "Support"      },
-    { tab: "retire",       icon: "🏚", label: "Retire"       },
+  const NAV_ITEMS: { tab: typeof rightTab; Icon: React.ElementType; label: string }[] = [
+    { tab: "assets",       Icon: Palette,       label: "Art"          },
+    ...(hasLevels ? [{ tab: "levels" as typeof rightTab, Icon: Map, label: "Levels" }] : []),
+    { tab: "pacing",       Icon: Zap,           label: "Pacing"       },
+    { tab: "splash",       Icon: Film,          label: "Splash"       },
+    { tab: "scoring",      Icon: Star,          label: "Scoring"      },
+    { tab: "store",        Icon: Camera,        label: "Store"        },
+    { tab: "platforms",    Icon: Smartphone,    label: "Platforms"    },
+    { tab: "leaderboard",  Icon: Trophy,        label: "Leaderboard"  },
+    { tab: "health",       Icon: Heart,         label: "Health"       },
+    { tab: "experiments",  Icon: FlaskConical,  label: "A/B Tests"    },
+    { tab: "liveops",      Icon: Calendar,      label: "Live Ops"     },
+    { tab: "achievements", Icon: Award,         label: "Achievements" },
+    { tab: "support",      Icon: MessageCircle, label: "Support"      },
+    { tab: "retire",       Icon: Archive,       label: "Retire"       },
   ];
 
   return (
     <AppShell>
-      <div className="flex-1 min-h-0 grid overflow-hidden" style={{ gridTemplateColumns: "84px 280px 1fr 330px" }}>
+      <div className="flex-1 min-h-0 grid overflow-hidden" style={{ gridTemplateColumns: "280px 1fr 330px" }}>
 
-        {/* ── Col 1: Tool rail ────────────────────────────────────── */}
-        <aside className="flex flex-col items-center justify-between p-4 overflow-hidden"
-          style={{ background: "#0c0e12", borderRight: "1px solid rgba(255,255,255,0.06)" }}>
-          <div className="flex flex-col items-center gap-4">
-            <div className="flex items-center justify-center w-12 h-12 rounded-2xl"
-              style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)" }}>
-              <Sparkles className="w-5 h-5 text-white" />
-            </div>
-            <div className="flex flex-col gap-2 pt-2">
-              {TOOL_ITEMS.map(({ tab, Icon }) => {
-                const active = rightTab === tab;
-                return (
-                  <button key={tab} onClick={() => setRightTab(tab)}
-                    className="flex items-center justify-center w-11 h-11 rounded-2xl transition-all"
-                    style={active
-                      ? { border: "1px solid rgba(59,130,246,0.4)", background: "rgba(59,130,246,0.14)", color: "white" }
-                      : { border: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>
-                    <Icon className="w-4 h-4" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <button className="flex items-center justify-center w-11 h-11 rounded-2xl"
-            style={{ border: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.03)", color: "#64748b" }}>
-            <Monitor className="w-4 h-4" />
-          </button>
-        </aside>
-
-        {/* ── Col 2: Project panel ─────────────────────────────────── */}
+        {/* ── Col 1: Project panel ─────────────────────────────────── */}
         <aside className="flex flex-col overflow-y-auto p-5"
           style={{ background: "#121419", borderRight: "1px solid rgba(255,255,255,0.06)" }}>
 
@@ -1190,17 +1152,20 @@ function ExistingProjectStudio({ id }: { id: string }) {
           </div>
 
           {/* Nav */}
-          <nav className="flex flex-col gap-1.5 mb-7">
-            {NAV_ITEMS.map(({ tab, icon, label }) => {
+          <nav className="flex flex-col gap-1 mb-7">
+            {NAV_ITEMS.map(({ tab, Icon, label }) => {
               const active = rightTab === tab;
               return (
                 <button key={tab} onClick={() => setRightTab(tab)}
-                  className="flex items-center gap-3 w-full rounded-2xl border px-3 py-2.5 text-sm font-medium text-left transition-all"
-                  style={active
-                    ? { border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.12)", color: "white" }
-                    : { border: "1px solid transparent", color: "#94a3b8" }}>
-                  <span className="text-base leading-none w-4 text-center">{icon}</span>
-                  {label}
+                  className="flex items-center gap-3 w-full px-2 py-1.5 rounded-2xl text-sm font-medium text-left transition-all"
+                  style={active ? { background: "rgba(59,130,246,0.08)" } : {}}>
+                  <div className="flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0 transition-all"
+                    style={active
+                      ? { border: "1px solid rgba(59,130,246,0.4)", background: "rgba(59,130,246,0.14)", color: "white" }
+                      : { border: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span style={{ color: active ? "white" : "#94a3b8" }}>{label}</span>
                 </button>
               );
             })}
