@@ -4,8 +4,6 @@ import { ExperimentResults }    from "../components/experiments/ExperimentResult
 import { EventCalendar }        from "../components/liveops/EventCalendar";
 import { AchievementsConfig }   from "../components/achievements/AchievementsConfig";
 import { SupportInbox }         from "../components/support/SupportInbox";
-import { CollabPresence }       from "../components/studio/CollabPresence";
-import { VersionDiff }          from "../components/version/VersionDiff";
 import { RetirementFlow }       from "../components/retirement/RetirementFlow";
 import { Link, useParams } from "react-router-dom";
 import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download, Share2, Play, Settings, Palette, Map, Film, Star, Camera, Trophy, Heart, FlaskConical, Calendar, Award, MessageCircle, Archive } from "lucide-react";
@@ -1033,7 +1031,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const [editingDesc, setEditingDesc]       = useState(false);
   const [descDraft, setDescDraft]           = useState("");
   const [rightTab, setRightTab]             = useState<"assets" | "levels" | "pacing" | "platforms" | "scoring" | "splash" | "store" | "leaderboard" | "health" | "experiments" | "liveops" | "achievements" | "support" | "retire">("assets");
-  const [diffVersions, setDiffVersions]     = useState<{ from: number; to: number } | null>(null);
+
 
   const handleRebuild = async () => {
     if (!project || rebuilding) return;
@@ -1072,7 +1070,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const isReady    = project.status === "READY" || project.status === "PUBLISHED";
   const isBuilding = project.status === "BUILDING" || project.status === "PENDING";
   const isFailed   = project.status === "FAILED";
-  const phase      = isReady ? "complete" : isFailed ? "error" : "running";
+
   const currentStage = project.currentStage ?? 0;
   const progress     = Math.round((currentStage / 7) * 100);
 
@@ -1242,7 +1240,8 @@ function ExistingProjectStudio({ id }: { id: string }) {
               </div>
               <div className="flex flex-wrap gap-3">
                 <button onClick={() => navigator.clipboard.writeText(api.playUrl(project.id))}
-                  className="flex items-center gap-2 px-4 py-2 rounded-2xl text-sm font-medium transition-all hover:bg-white/[0.04]"
+                  disabled={!isReady}
+                  className="flex items-center gap-2 px-4 py-2 rounded-2xl text-sm font-medium transition-all hover:bg-white/[0.04] disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{ border: "1px solid rgba(255,255,255,0.10)", color: "#e2e8f0" }}>
                   <Share2 className="w-4 h-4" /> Share preview
                 </button>
@@ -1254,109 +1253,101 @@ function ExistingProjectStudio({ id }: { id: string }) {
               </div>
             </div>
 
-            {/* Metric cards */}
-            <div className="grid gap-4 grid-cols-3 mb-6">
-              {[
-                { label: "Stages complete", value: isReady ? "7 / 7" : `${Math.max(0, currentStage - 1)} / 7`, note: isReady ? "All pipeline stages done" : `Running: ${STAGE_NAMES[currentStage - 1] ?? "Starting…"}`,           dot: isReady ? "#4ade80" : "#3b82f6" },
-                { label: "Build progress",  value: (isReady ? "100" : progress) + "%",                          note: isReady ? "Strong visual system with room to refine" : isBuilding ? "Compiling assets…" : "Awaiting build",  dot: isReady ? "#14b8a6" : isBuilding ? "#3b82f6" : "#64748b" },
-                { label: "Release state",   value: isReady ? "Stable" : isFailed ? "Failed" : "Pending",        note: isReady ? "Ready for internal review and handoff"    : isFailed ? "Fix required before publish" : "Complete build to continue", dot: isReady ? "#94a3b8" : isFailed ? "#f87171" : "#64748b" },
-              ].map(({ label, value, note, dot }) => (
-                <div key={label} className="rounded-[26px] p-5" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <div className="text-[11px] uppercase tracking-[0.22em]" style={{ color: "#64748b" }}>{label}</div>
-                      <div className="mt-3 text-3xl font-semibold tracking-tight text-white">{value}</div>
-                      <div className="mt-1 text-sm" style={{ color: "#94a3b8" }}>{note}</div>
-                    </div>
-                    <div className="w-3 h-3 rounded-full flex-shrink-0 mt-1" style={{ background: dot }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-
             {isFailed && (
               <div className="rounded-2xl px-4 py-3 mb-5 text-sm flex items-center gap-2"
                 style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171" }}>
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                Build failed{currentStage > 0 ? ` at stage ${currentStage} (${STAGE_NAMES[currentStage - 1] ?? "Unknown"})` : ""} — use Retry Build in the inspector.
+                Build failed{currentStage > 0 ? ` at stage ${currentStage} (${STAGE_NAMES[currentStage - 1] ?? "Unknown"})` : ""}. Use Retry Build in the inspector.
               </div>
             )}
 
-            {/* Preview canvas + Creative notes */}
+            {/* Preview canvas */}
             {isReady && (
-              <div className="grid gap-6 xl:grid-cols-[1.35fr_0.65fr] mb-6">
-                <div className="rounded-[30px] overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
-                  <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                    <div>
-                      <div className="text-xl font-semibold text-white">Preview canvas</div>
-                      <div className="text-sm mt-0.5" style={{ color: "#64748b" }}>Large, central, and visually quiet so the work stands out.</div>
+              <div className="rounded-[30px] overflow-hidden mb-6" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+                <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                  <div>
+                    <div className="text-xl font-semibold text-white">Game preview</div>
+                    <div className="text-sm mt-0.5 capitalize" style={{ color: "#64748b" }}>
+                      {cleanTitle(project.title, project.genre)} · {project.genre ?? "game"}
                     </div>
                   </div>
-                  <div className="p-5">
-                    <div className="overflow-hidden rounded-[24px]" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#0f1115" }}>
-                      <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-                        <div className="flex items-center gap-2">
-                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(239,68,68,0.8)" }} />
-                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(245,158,11,0.8)" }} />
-                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(16,185,129,0.8)" }} />
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs px-2.5 py-0.5 rounded-full" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>480 × 800</span>
-                          <span className="text-xs px-2.5 py-0.5 rounded-full" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>Live preview</span>
-                        </div>
-                      </div>
-                      <GamePreview projectId={project.id} />
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>480 × 800</span>
+                    <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
+                      className="text-xs px-2.5 py-0.5 rounded-full font-medium transition-colors hover:opacity-80"
+                      style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.12)", color: "#93c5fd" }}>
+                      Full screen ↗
+                    </a>
                   </div>
                 </div>
-                <div className="rounded-[30px] p-5" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
-                  <div className="text-xl font-semibold text-white mb-1">Creative notes</div>
-                  <div className="text-sm mb-4" style={{ color: "#64748b" }}>A professional look with design-led details.</div>
-                  <div className="flex flex-col gap-3">
-                    {[
-                      { title: "Material hierarchy",    body: "Use three dark surface levels so the interface feels layered and polished without relying on too much decoration." },
-                      { title: "Controlled accents",    body: "Blue drives primary actions and focus. Teal highlights polish, premium touches, and secondary emphasis." },
-                      { title: "Creative-tool posture", body: "The interface should feel like software for designers, not a general admin dashboard or a casual game site." },
-                    ].map(({ title, body }) => (
-                      <div key={title} className="rounded-[22px] p-4" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#14171c" }}>
-                        <div className="text-sm font-medium text-white mb-2">{title}</div>
-                        <p className="text-sm leading-6" style={{ color: "#94a3b8" }}>{body}</p>
-                      </div>
-                    ))}
+                <div className="p-5">
+                  <div className="overflow-hidden rounded-[24px]" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#0f1115" }}>
+                    <div className="flex items-center gap-2 border-b px-4 py-3" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                      <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(239,68,68,0.8)" }} />
+                      <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(245,158,11,0.8)" }} />
+                      <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(16,185,129,0.8)" }} />
+                    </div>
+                    <GamePreview projectId={project.id} />
                   </div>
                 </div>
               </div>
             )}
 
             {/* Active panel */}
-            <div className="rounded-[30px] overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
-              <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(255,255,255,0.06)", background: "#1c1f25" }}>
-                <div>
-                  <div className="text-xl font-semibold text-white">{NAV_ITEMS.find(n => n.tab === rightTab)?.icon} {NAV_ITEMS.find(n => n.tab === rightTab)?.label}</div>
-                  <div className="text-sm mt-0.5" style={{ color: "#64748b" }}>
-                    {rightTab === "assets" ? "Organized like a creative app, not a long upload form." : rightTab === "pacing" ? "Control difficulty curves and session length." : rightTab === "splash" ? "Design your brand splash screen and onboarding." : rightTab === "scoring" ? "Configure point systems and combo multipliers." : rightTab === "store" ? "App-store screenshots and metadata." : rightTab === "platforms" ? "Target platforms and size budgets." : "Configure this section of your project."}
+            {(() => {
+              const activeItem = NAV_ITEMS.find(n => n.tab === rightTab);
+              const TAB_DESC: Record<string, string> = {
+                assets:       "Upload and manage sprite sheets, backgrounds, and audio.",
+                levels:       "Design and order levels; set objectives and win conditions.",
+                pacing:       "Control difficulty curves, speed ramps, and session length.",
+                splash:       "Design your brand splash screen and first-run onboarding.",
+                scoring:      "Configure point systems, combo multipliers, and high scores.",
+                store:        "App-store screenshots, descriptions, and metadata.",
+                platforms:    "Target platforms, export formats, and size budgets.",
+                leaderboard:  "Global and friend leaderboard settings and reset schedules.",
+                health:       "Error rates, session health metrics, and crash tracking.",
+                experiments:  "A/B test variants, feature flags, and conversion metrics.",
+                liveops:      "Seasonal events, daily challenges, and content calendars.",
+                achievements: "Badges, milestone unlocks, and progression conditions.",
+                support:      "Player support inbox, ticket history, and response templates.",
+                retire:       "Archive or sunset this project and manage its data.",
+              };
+              return (
+                <div className="rounded-[30px] overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+                  <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(255,255,255,0.06)", background: "#1c1f25" }}>
+                    <div className="flex items-center gap-3">
+                      {activeItem && (
+                        <div className="flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0"
+                          style={{ border: "1px solid rgba(59,130,246,0.4)", background: "rgba(59,130,246,0.14)", color: "white" }}>
+                          <activeItem.Icon className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div>
+                        <div className="text-xl font-semibold text-white">{activeItem?.label}</div>
+                        <div className="text-sm mt-0.5" style={{ color: "#64748b" }}>{TAB_DESC[rightTab]}</div>
+                      </div>
+                    </div>
+                    {isBuilding && <div className="flex items-center gap-1.5 text-sm" style={{ color: "#3b82f6" }}><Loader2 className="w-4 h-4 animate-spin" /> Building…</div>}
+                  </div>
+                  <div className="p-5">
+                    {rightTab === "assets"       && <AssetsManager projectId={project.id} genre={project.genre} />}
+                    {rightTab === "levels"       && <LevelsPanel projectId={project.id} />}
+                    {rightTab === "pacing"       && <PacingDesigner projectId={project.id} />}
+                    {rightTab === "platforms"    && <div className="space-y-4"><PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} projectId={project.id} /><SizeBudgetCard projectId={project.id} /></div>}
+                    {rightTab === "splash"       && <SplashEditor projectId={project.id} gameTitle={cleanTitle(project.title, project.genre)} />}
+                    {rightTab === "scoring"      && <ScoringDesigner projectId={project.id} />}
+                    {rightTab === "store"        && <StoreAssets projectId={project.id} />}
+                    {rightTab === "leaderboard"  && <LeaderboardPanel projectId={project.id} />}
+                    {rightTab === "health"       && <ErrorRateWidget projectId={project.id} />}
+                    {rightTab === "experiments"  && <ExperimentResults projectId={project.id} />}
+                    {rightTab === "liveops"      && <EventCalendar projectId={project.id} />}
+                    {rightTab === "achievements" && <AchievementsConfig projectId={project.id} />}
+                    {rightTab === "support"      && <SupportInbox projectId={project.id} />}
+                    {rightTab === "retire"       && <RetirementFlow projectId={project.id} status={project.status} onUpdate={() => window.location.reload()} />}
                   </div>
                 </div>
-                {isBuilding && <div className="flex items-center gap-1.5 text-sm" style={{ color: "#3b82f6" }}><Loader2 className="w-4 h-4 animate-spin" /> Building…</div>}
-              </div>
-              <div className="p-5">
-                {rightTab === "assets"       && <AssetsManager projectId={project.id} genre={project.genre} />}
-                {rightTab === "levels"       && <LevelsPanel projectId={project.id} />}
-                {rightTab === "pacing"       && <PacingDesigner projectId={project.id} />}
-                {rightTab === "platforms"    && <div className="space-y-4"><PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} projectId={project.id} /><SizeBudgetCard projectId={project.id} /></div>}
-                {rightTab === "splash"       && <SplashEditor projectId={project.id} gameTitle={project.title} />}
-                {rightTab === "scoring"      && <ScoringDesigner projectId={project.id} />}
-                {rightTab === "store"        && <StoreAssets projectId={project.id} />}
-                {rightTab === "leaderboard"  && <LeaderboardPanel projectId={project.id} />}
-                {rightTab === "health"       && <ErrorRateWidget projectId={project.id} />}
-                {rightTab === "experiments"  && <ExperimentResults projectId={project.id} />}
-                {rightTab === "liveops"      && <EventCalendar projectId={project.id} />}
-                {rightTab === "achievements" && <AchievementsConfig projectId={project.id} />}
-                {rightTab === "support"      && <SupportInbox projectId={project.id} />}
-                {rightTab === "retire"       && <RetirementFlow projectId={project.id} status={project.status} onUpdate={() => window.location.reload()} />}
-                {diffVersions && <VersionDiff projectId={project.id} fromVersion={diffVersions.from} toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />}
-              </div>
-            </div>
+              );
+            })()}
           </div>
         </main>
 
