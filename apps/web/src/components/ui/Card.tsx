@@ -64,7 +64,7 @@ export function Pill({ children, color = "default", className }: {
     green:   "bg-green-500/15 text-green-300",
     amber:   "bg-amber-500/15 text-amber-300",
     red:     "bg-red-500/15   text-red-300",
-    violet:  "bg-[#7b5cf0]/20 text-[#a78bf8]",
+    violet:  "bg-[#3b82f6]/20 text-[#93c5fd]",
     teal:    "bg-[#5eead4]/15 text-[#5eead4]",
   };
   return (

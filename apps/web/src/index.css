@@ -2,25 +2,25 @@
 
 /* ── Forge design tokens ──────────────────────────────────────────────────── */
 :root {
-  /* Page & surfaces */
-  --forge-bg:           #0f0f11;   /* warm near-black — page background        */
-  --forge-surface:      #1a1a1d;   /* card / panel surface                     */
-  --forge-surface-2:    #222226;   /* elevated surface (dropdowns, hovers)     */
-  --forge-border:       rgba(255,255,255,0.06);   /* barely-visible card edge  */
-  --forge-border-mid:   rgba(255,255,255,0.10);   /* hover / focus border      */
-  --forge-border-strong:rgba(255,255,255,0.16);   /* selected / active border  */
+  /* Page & surfaces — three distinct dark levels for material depth */
+  --forge-bg:           #09090b;   /* deepest level — page chrome              */
+  --forge-surface:      #111114;   /* card / panel surface                     */
+  --forge-surface-2:    #1c1c20;   /* elevated surface (dropdowns, hovers)     */
+  --forge-border:       rgba(255,255,255,0.07);   /* subtle panel edge         */
+  --forge-border-mid:   rgba(255,255,255,0.12);   /* hover / focus border      */
+  --forge-border-strong:rgba(255,255,255,0.20);   /* selected / active border  */
 
   /* Text */
   --forge-text-1: #f2f2f4;   /* primary — headings, values                    */
   --forge-text-2: #8a8a94;   /* secondary — labels, descriptions               */
   --forge-text-3: #52525c;   /* tertiary — placeholders, disabled              */
 
-  /* Accents */
-  --forge-violet: #7b5cf0;          /* primary CTA — slightly luminous violet  */
-  --forge-violet-dim: #5b3fd0;      /* hover / pressed                         */
-  --forge-violet-glow: rgba(123,92,240,0.25);   /* glow shadow               */
-  --forge-teal:   #5eead4;          /* success, active states (mount-inspired) */
-  --forge-amber:  #f59e0b;          /* warnings                                */
+  /* Accents — blue for action, teal for polish */
+  --forge-violet:     #3b82f6;               /* primary CTA — blue           */
+  --forge-violet-dim: #2563eb;               /* hover / pressed              */
+  --forge-violet-glow: rgba(59,130,246,0.16);/* active bg glow               */
+  --forge-teal:       #14b8a6;               /* secondary — polish & success */
+  --forge-amber:      #f59e0b;               /* warnings                     */
 
   /* Legacy compat */
   --sans:    system-ui, 'Segoe UI', Roboto, sans-serif;

@@ -1061,213 +1061,209 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const currentStage = project.currentStage ?? 0;
   const progress     = Math.round((currentStage / 7) * 100);
 
+  const g = (project.genre ?? "").toLowerCase();
+  const hasLevels = ["platformer", "top-down", "topdown", "sokoban", "puzzle", "arcade"].some(k => g.includes(k));
+
+  const NAV_ITEMS: { tab: typeof rightTab; icon: string; label: string }[] = [
+    { tab: "assets",       icon: "🎨", label: "Art"          },
+    ...(hasLevels ? [{ tab: "levels" as typeof rightTab, icon: "🗺", label: "Levels" }] : []),
+    { tab: "pacing",       icon: "⚡", label: "Pacing"       },
+    { tab: "splash",       icon: "🎬", label: "Splash"       },
+    { tab: "scoring",      icon: "⭐", label: "Scoring"      },
+    { tab: "store",        icon: "📸", label: "Store"        },
+    { tab: "platforms",    icon: "📱", label: "Platforms"    },
+    { tab: "leaderboard",  icon: "🏆", label: "Leaderboard"  },
+    { tab: "health",       icon: "❤️",  label: "Health"      },
+    { tab: "experiments",  icon: "🧪", label: "A/B Tests"    },
+    { tab: "liveops",      icon: "📅", label: "Live Ops"     },
+    { tab: "achievements", icon: "🏅", label: "Achievements" },
+    { tab: "support",      icon: "🎫", label: "Support"      },
+    { tab: "retire",       icon: "🏚", label: "Retire"       },
+  ];
+
   return (
     <AppShell>
-      <div className="flex-1 overflow-y-auto px-6 py-6 w-full">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-6">
-          <div className="min-w-0 flex-1 mr-4">
-            <h1 className="text-2xl font-bold text-gray-100">
-              {isReady ? "🎉 Build Complete!" : isFailed ? "Build Failed" : "Building Your Game..."}
-            </h1>
-            <div className="flex items-center gap-2 mt-1 group">
-              {editingTitle ? (
-                <input
-                  autoFocus
-                  value={titleDraft}
-                  onChange={e => setTitleDraft(e.target.value)}
-                  onBlur={async () => {
-                    setEditingTitle(false);
-                    if (titleDraft.trim() && titleDraft !== project.title)
-                      await api.updateProject(project.id, { title: titleDraft.trim() });
-                  }}
-                  onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditingTitle(false); }}
-                  className="bg-gray-800 border border-gray-700 rounded-lg px-2 py-0.5 text-sm text-gray-200 outline-none focus:border-violet-500 w-64"
-                />
-              ) : (
-                <button
-                  onClick={() => { setTitleDraft(project.title || project.description.slice(0, 50)); setEditingTitle(true); }}
-                  className="text-gray-400 text-sm line-clamp-1 hover:text-gray-200 transition-colors text-left"
-                  title="Click to rename"
-                >
-                  {project.title || project.description.slice(0, 50)}
-                  <span className="ml-1.5 opacity-0 group-hover:opacity-100 text-gray-600 text-xs transition-opacity">✏</span>
-                </button>
-              )}
-            </div>
-            {/* Description inline edit */}
-            <div className="mt-1.5 group/desc flex items-start gap-1">
-              {editingDesc ? (
-                <textarea
-                  autoFocus
-                  rows={2}
-                  value={descDraft}
-                  onChange={e => setDescDraft(e.target.value)}
-                  onBlur={async () => {
-                    setEditingDesc(false);
-                    if (descDraft.trim() && descDraft !== project.description)
-                      await api.updateProject(project.id, { description: descDraft.trim() });
-                  }}
-                  onKeyDown={e => { if (e.key === "Escape") setEditingDesc(false); }}
-                  className="bg-gray-800 border border-gray-700 rounded-lg px-2 py-1 text-xs text-gray-300 outline-none focus:border-violet-500 w-full resize-none"
-                />
-              ) : (
-                <button
-                  onClick={() => { setDescDraft(project.description); setEditingDesc(true); }}
-                  className="text-gray-500 text-xs line-clamp-2 hover:text-gray-300 transition-colors text-left"
-                  title="Click to edit description"
-                >
-                  {project.description}
-                  <span className="ml-1 opacity-0 group-hover/desc:opacity-100 text-gray-600 text-xs transition-opacity">✏</span>
-                </button>
-              )}
-            </div>
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+
+        {/* ── Left sidebar ─────────────────────────────────────────── */}
+        <aside className="w-52 flex-shrink-0 flex flex-col overflow-y-auto"
+          style={{ background: "var(--forge-surface)", borderRight: "1px solid var(--forge-border)" }}>
+
+          {/* Project info */}
+          <div className="px-4 pt-5 pb-4" style={{ borderBottom: "1px solid var(--forge-border)" }}>
+            <p className="text-[10px] font-semibold uppercase tracking-widest mb-2"
+              style={{ color: "var(--forge-text-3)" }}>Project</p>
+            {editingTitle ? (
+              <input autoFocus value={titleDraft}
+                onChange={e => setTitleDraft(e.target.value)}
+                onBlur={async () => { setEditingTitle(false); if (titleDraft.trim() && titleDraft !== project.title) await api.updateProject(project.id, { title: titleDraft.trim() }); }}
+                onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditingTitle(false); }}
+                className="bg-transparent border-b w-full text-sm font-semibold outline-none pb-0.5"
+                style={{ color: "var(--forge-text-1)", borderColor: "var(--forge-violet)" }} />
+            ) : (
+              <button onClick={() => { setTitleDraft(project.title || project.description.slice(0, 50)); setEditingTitle(true); }}
+                className="text-left w-full text-sm font-semibold leading-snug hover:opacity-80 transition-opacity"
+                style={{ color: "var(--forge-text-1)" }}>
+                {project.title || project.description.slice(0, 50)}
+              </button>
+            )}
+            {editingDesc ? (
+              <textarea autoFocus rows={3} value={descDraft}
+                onChange={e => setDescDraft(e.target.value)}
+                onBlur={async () => { setEditingDesc(false); if (descDraft.trim() && descDraft !== project.description) await api.updateProject(project.id, { description: descDraft.trim() }); }}
+                onKeyDown={e => { if (e.key === "Escape") setEditingDesc(false); }}
+                className="mt-1.5 bg-transparent border rounded px-1.5 py-1 w-full text-[11px] outline-none resize-none"
+                style={{ color: "var(--forge-text-2)", borderColor: "var(--forge-border-mid)" }} />
+            ) : (
+              <button onClick={() => { setDescDraft(project.description); setEditingDesc(true); }}
+                className="mt-1.5 text-left w-full text-[11px] line-clamp-3 hover:opacity-80 transition-opacity"
+                style={{ color: "var(--forge-text-2)" }}>
+                {project.description}
+              </button>
+            )}
+            {project.genre && (
+              <span className="mt-2.5 inline-block text-[10px] px-2 py-0.5 rounded-full font-semibold capitalize"
+                style={{ background: "var(--forge-violet-glow)", color: "var(--forge-text-1)" }}>
+                {project.genre}
+              </span>
+            )}
           </div>
-          <Link to="/dashboard"><Button variant="secondary" size="sm">← Dashboard</Button></Link>
-        </div>
 
-        {isFailed && (
-          <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 mb-6 text-sm text-red-400 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            Build failed{currentStage > 0 ? ` at stage ${currentStage} (${STAGE_NAMES[currentStage - 1] ?? "Unknown"})` : ""} — use Retry Build to try again.
-          </div>
-        )}
+          {/* Nav */}
+          <nav className="flex-1 px-2 py-3 flex flex-col gap-0.5">
+            {NAV_ITEMS.map(({ tab, icon, label }) => {
+              const active = rightTab === tab;
+              return (
+                <button key={tab} onClick={() => setRightTab(tab)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] text-left transition-all ${active ? "font-medium" : "opacity-60 hover:opacity-100 hover:bg-white/[0.04]"}`}
+                  style={active ? { background: "var(--forge-violet-glow)", color: "var(--forge-text-1)" } : { color: "var(--forge-text-2)" }}>
+                  <span className="w-4 text-center leading-none text-sm">{icon}</span>
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        {/* ── Game Preview ────────────────────────────────────────── */}
-        {isReady && <div className="mb-6"><GamePreview projectId={project.id} /></div>}
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Stage tracker */}
-          <Card>
-            <h2 className="text-sm font-semibold text-gray-300 mb-4">Pipeline Stages</h2>
-            <div className="flex flex-col gap-3">
-              {STAGE_NAMES.map((name, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <StageIcon stageIdx={i} current={isReady ? 8 : currentStage} />
-                  <span className={`text-sm transition-colors ${
-                    (isReady || i + 1 < currentStage) ? "text-green-300" :
-                    i + 1 === currentStage ? "text-violet-300 font-semibold" : "text-gray-600"
-                  }`}>{name}</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-6">
-              <div className="flex justify-between text-xs text-gray-500 mb-1.5">
-                <span>{isReady ? "All done!" : STAGE_NAMES[currentStage - 1] ?? "Starting…"}</span>
+          {/* Build readiness card */}
+          <div className="m-3 rounded-xl p-3" style={{ background: "var(--forge-bg)", border: "1px solid var(--forge-border)" }}>
+            <p className="text-[10px] font-semibold uppercase tracking-widest mb-2.5"
+              style={{ color: "var(--forge-text-3)" }}>Build readiness</p>
+            <div className="mb-2.5">
+              <div className="flex justify-between text-[11px] mb-1" style={{ color: "var(--forge-text-3)" }}>
+                <span>{isReady ? "All stages done" : STAGE_NAMES[currentStage - 1] ?? "Starting…"}</span>
                 <span>{isReady ? "100" : progress}%</span>
               </div>
-              <div className="h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                <div className="h-full bg-violet-500 rounded-full transition-all duration-700"
-                     style={{ width: isReady ? "100%" : `${progress}%` }} />
+              <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--forge-border-strong)" }}>
+                <div className="h-full rounded-full transition-all duration-700"
+                  style={{ width: isReady ? "100%" : `${progress}%`, background: "var(--forge-violet)" }} />
               </div>
             </div>
-
-            {isReady && (
-              <div className="mt-4 space-y-2">
-                <div className="flex items-center gap-2 text-green-400 text-sm font-medium">
-                  <PartyPopper className="w-4 h-4" /> All stages done!
-                </div>
-                <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-green-500 hover:bg-green-400 text-black font-semibold rounded-xl text-sm transition-colors">
-                  <Gamepad2 className="w-4 h-4" /> Play Your Game
-                </a>
-                {["platformer", "top-down", "topdown", "sokoban", "puzzle"].some(g => (project.genre ?? "").toLowerCase().includes(g)) && (
-                  <Link to={`/studio/${project.id}/levels`}
-                    className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-sm transition-colors">
-                    <Wand2 className="w-4 h-4" /> Open Level Editor
-                  </Link>
-                )}
-                <button onClick={handleRebuild} disabled={rebuilding}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-gray-500 rounded-xl text-xs transition-colors disabled:opacity-50">
-                  {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                  Rebuild
-                </button>
-                <SlugEditor projectId={project.id} currentSlug={(project as any).slug} />
-                <PublishContentButton projectId={project.id} />
+            {[
+              { label: "Art direction",  value: "Approved",                                                                  ok: true     },
+              { label: "Preview",        value: isReady ? "Stable" : isBuilding ? "Building…" : "Failed",                   ok: isReady  },
+              { label: "Publish target", value: ((project as any).targetPlatforms?.[0] ?? "web") as string,                 ok: true     },
+            ].map(({ label, value, ok }) => (
+              <div key={label} className="flex items-center justify-between mt-1">
+                <span className="text-[11px]" style={{ color: "var(--forge-text-3)" }}>{label}</span>
+                <span className="text-[11px] font-medium" style={{ color: ok ? "var(--forge-text-2)" : "#fbbf24" }}>{value}</span>
               </div>
-            )}
-            {(isFailed || isBuilding) && (
-              <div className="mt-4 space-y-2">
-                <button onClick={handleRebuild} disabled={rebuilding || isBuilding}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-semibold rounded-xl text-sm transition-colors">
-                  {rebuilding ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                  {isBuilding ? "Building…" : "Retry Build"}
-                </button>
-              </div>
-            )}
-          </Card>
+            ))}
+          </div>
+        </aside>
 
-          {/* Right panel — Assets / Platforms / Scoring tabs */}
-          <Card className="lg:col-span-2 flex flex-col gap-0">
-            {/* Tab bar — genre-aware: hide tabs that don't apply */}
-            {(() => {
-              const g = (project.genre ?? "").toLowerCase();
-              const hasLevels = ["platformer", "top-down", "topdown", "sokoban", "puzzle", "arcade"].some(k => g.includes(k));
-              const allTabs = ["assets", "levels", "pacing", "splash", "scoring", "store", "platforms", "leaderboard", "health", "experiments", "liveops", "achievements", "support", "retire"] as const;
-              const visibleTabs = allTabs.filter(t => t !== "levels" || hasLevels);
-              return (
-                <div className="flex border-b border-gray-800 mb-4 -mx-4 px-4 overflow-x-auto">
-                  {visibleTabs.map(tab => (
-                    <button key={tab} onClick={() => setRightTab(tab as any)}
-                      className={`px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${rightTab === tab ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-gray-300"}`}>
-                      { tab === "assets"      ? "🎨 Art"
-                      : tab === "levels"      ? "🗺 Levels"
-                      : tab === "pacing"      ? "⚡ Pacing"
-                      : tab === "splash"      ? "🎬 Splash"
-                      : tab === "scoring"     ? "⭐ Scoring"
-                      : tab === "store"       ? "📸 Store"
-                      : tab === "platforms"   ? "📱 Platforms"
-                      : tab === "leaderboard"  ? "🏆 Leaderboard"
-                      : tab === "health"       ? "❤️ Health"
-                      : tab === "experiments"   ? "🧪 A/B"
-                      : tab === "liveops"       ? "📅 Events"
-                      : tab === "achievements"  ? "🏆 Achieve"
-                      : tab === "support"       ? "🎫 Support"
-                      :                          "🏚 Retire" }
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
+        {/* ── Main content ─────────────────────────────────────────── */}
+        <main className="flex-1 min-w-0 overflow-y-auto px-6 py-6" style={{ background: "var(--forge-bg)" }}>
+          {isFailed && (
+            <div className="rounded-xl px-4 py-3 mb-5 text-sm flex items-center gap-2"
+              style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171" }}>
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              Build failed{currentStage > 0 ? ` at stage ${currentStage} (${STAGE_NAMES[currentStage - 1] ?? "Unknown"})` : ""} — use Retry Build in the inspector.
+            </div>
+          )}
+          {isReady && <div className="mb-5"><GamePreview projectId={project.id} /></div>}
 
+          {/* Active panel */}
+          <div className="rounded-2xl p-5" style={{ background: "var(--forge-surface)", border: "1px solid var(--forge-border)" }}>
             {rightTab === "assets"      && <AssetsManager projectId={project.id} genre={project.genre} />}
             {rightTab === "levels"      && <LevelsPanel projectId={project.id} />}
             {rightTab === "pacing"      && <PacingDesigner projectId={project.id} />}
-            {rightTab === "platforms"   && (
-              <div className="space-y-4">
-                <PlatformPreparation
-                  platforms={(project as any).targetPlatforms ?? ["web"]}
-                  projectId={project.id}
-                />
-                {/* Spec 35 — Size Budget Warning */}
-                <SizeBudgetCard projectId={project.id} />
-              </div>
-            )}
+            {rightTab === "platforms"   && <div className="space-y-4"><PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} projectId={project.id} /><SizeBudgetCard projectId={project.id} /></div>}
             {rightTab === "splash"      && <SplashEditor projectId={project.id} gameTitle={project.title} />}
             {rightTab === "scoring"     && <ScoringDesigner projectId={project.id} />}
             {rightTab === "store"       && <StoreAssets projectId={project.id} />}
-            {rightTab === "leaderboard"  && <LeaderboardPanel    projectId={project.id} />}
-            {rightTab === "health"       && <ErrorRateWidget     projectId={project.id} />}
-            {rightTab === "experiments"  && <ExperimentResults   projectId={project.id} />}
-            {rightTab === "liveops"      && <EventCalendar        projectId={project.id} />}
-            {rightTab === "achievements" && <AchievementsConfig   projectId={project.id} />}
-            {rightTab === "support"      && <SupportInbox         projectId={project.id} />}
-            {rightTab === "retire"       && (
-              <RetirementFlow projectId={project.id} status={project.status}
-                onUpdate={() => window.location.reload()} />
-            )}
-            {diffVersions && (
-              <VersionDiff projectId={project.id} fromVersion={diffVersions.from}
-                toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />
-            )}
-
+            {rightTab === "leaderboard" && <LeaderboardPanel    projectId={project.id} />}
+            {rightTab === "health"      && <ErrorRateWidget     projectId={project.id} />}
+            {rightTab === "experiments" && <ExperimentResults   projectId={project.id} />}
+            {rightTab === "liveops"     && <EventCalendar        projectId={project.id} />}
+            {rightTab === "achievements"&& <AchievementsConfig   projectId={project.id} />}
+            {rightTab === "support"     && <SupportInbox         projectId={project.id} />}
+            {rightTab === "retire"      && <RetirementFlow projectId={project.id} status={project.status} onUpdate={() => window.location.reload()} />}
+            {diffVersions && <VersionDiff projectId={project.id} fromVersion={diffVersions.from} toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />}
             {isBuilding && (
-              <div className="mt-4 flex items-center gap-2 text-violet-400 text-sm border-t border-gray-800 pt-4">
+              <div className="mt-4 flex items-center gap-2 text-sm border-t pt-4"
+                style={{ color: "var(--forge-violet)", borderColor: "var(--forge-border)" }}>
                 <Loader2 className="w-4 h-4 animate-spin" /> Build in progress — this page updates automatically.
               </div>
             )}
-          </Card>
-        </div>
+          </div>
+        </main>
+
+        {/* ── Right inspector ───────────────────────────────────────── */}
+        <aside className="w-56 flex-shrink-0 overflow-y-auto px-4 py-5"
+          style={{ background: "var(--forge-surface)", borderLeft: "1px solid var(--forge-border)" }}>
+          <p className="text-[10px] font-semibold uppercase tracking-widest mb-4"
+            style={{ color: "var(--forge-text-3)" }}>Inspector</p>
+
+          {/* Pipeline stages */}
+          <p className="text-[10px] font-semibold uppercase tracking-widest mb-2"
+            style={{ color: "var(--forge-text-3)" }}>Pipeline</p>
+          <div className="flex flex-col gap-2 mb-5">
+            {STAGE_NAMES.map((name, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <StageIcon stageIdx={i} current={isReady ? 8 : currentStage} />
+                <span className="text-[11px] transition-colors" style={{
+                  color: (isReady || i + 1 < currentStage) ? "#4ade80"
+                       : i + 1 === currentStage ? "var(--forge-violet)"
+                       : "var(--forge-text-3)",
+                  fontWeight: i + 1 === currentStage && !isReady ? 600 : 400,
+                }}>{name}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Actions */}
+          <p className="text-[10px] font-semibold uppercase tracking-widest mb-2"
+            style={{ color: "var(--forge-text-3)" }}>Actions</p>
+          <div className="flex flex-col gap-2">
+            {isReady && (
+              <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-xl text-sm font-semibold text-white transition-colors"
+                style={{ background: "var(--forge-violet)" }}>
+                <Gamepad2 className="w-4 h-4" /> Play Game
+              </a>
+            )}
+            {isReady && hasLevels && (
+              <Link to={`/studio/${project.id}/levels`}
+                className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-xl text-[13px] transition-colors"
+                style={{ background: "var(--forge-surface-2)", color: "var(--forge-text-2)" }}>
+                <Wand2 className="w-3.5 h-3.5" /> Level Editor
+              </Link>
+            )}
+            <button onClick={handleRebuild} disabled={rebuilding || isBuilding}
+              className="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-xl text-[13px] transition-colors disabled:opacity-50"
+              style={{
+                background: (isFailed && !isReady) ? "var(--forge-violet)" : "var(--forge-surface-2)",
+                color:      (isFailed && !isReady) ? "#fff" : "var(--forge-text-2)",
+              }}>
+              {rebuilding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              {isBuilding ? "Building…" : isFailed ? "Retry Build" : "Rebuild"}
+            </button>
+          </div>
+
+          <SlugEditor projectId={project.id} currentSlug={(project as any).slug} />
+          <PublishContentButton projectId={project.id} />
+        </aside>
+
       </div>
     </AppShell>
   );

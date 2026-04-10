@@ -104,11 +104,11 @@ function NavLink({ to, icon, exact, children }: {
       )}
       style={isActive ? {
         background: "var(--forge-violet-glow)",
-        color: "#c4b5fd",
+        color: "#93c5fd",
         border: "none",
       } : { color: "var(--forge-text-2)" }}
     >
-      <span className={clsx("flex-shrink-0 transition-colors", isActive ? "text-[#c4b5fd]" : "")}>
+      <span className={clsx("flex-shrink-0 transition-colors", isActive ? "text-[#93c5fd]" : "")}>
         {icon}
       </span>
       <span className="flex-1">{children}</span>
