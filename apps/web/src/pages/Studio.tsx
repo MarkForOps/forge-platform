@@ -1010,6 +1010,21 @@ function PublishContentButton({ projectId }: { projectId: string }) {
   );
 }
 
+// Strip the "[Genre: …] [Platforms: …]" prefix that the AI pipeline injects into
+// both project.title and project.description.
+const GDD_PREFIX_RE = /^(\[Genre:[^\]]*\]\s*)?(\[Platforms?:[^\]]*\]\s*)*/i;
+
+function cleanDesc(raw: string): string {
+  return raw.replace(GDD_PREFIX_RE, "").trim();
+}
+
+function cleanTitle(title: string | null | undefined, genre: string | null | undefined): string {
+  if (!title) return genre ? `${genre.charAt(0).toUpperCase() + genre.slice(1)} game` : "Untitled game";
+  const stripped = cleanDesc(title);
+  if (!stripped) return genre ? `${genre.charAt(0).toUpperCase() + genre.slice(1)} game` : "Untitled game";
+  return stripped;
+}
+
 function ExistingProjectStudio({ id }: { id: string }) {
   const { project, isLoading } = useProject(id);
   const [rebuilding, setRebuilding]         = useState(false);
@@ -1150,8 +1165,8 @@ function ExistingProjectStudio({ id }: { id: string }) {
                 style={{ borderColor: "#3b82f6" }} />
             ) : (
               <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white cursor-pointer hover:opacity-80 transition-opacity"
-                onClick={() => { setTitleDraft(project.title || ""); setEditingTitle(true); }}>
-                {project.title || project.description.slice(0, 30)}
+                onClick={() => { setTitleDraft(cleanTitle(project.title, project.genre)); setEditingTitle(true); }}>
+                {cleanTitle(project.title, project.genre)}
               </h1>
             )}
             {editingDesc ? (
@@ -1163,7 +1178,7 @@ function ExistingProjectStudio({ id }: { id: string }) {
             ) : (
               <p className="mt-1 text-sm leading-6 cursor-pointer hover:opacity-80 transition-opacity"
                 style={{ color: "#94a3b8" }} onClick={() => { setDescDraft(project.description); setEditingDesc(true); }}>
-                {project.description}
+                {cleanDesc(project.description)}
               </p>
             )}
             {project.genre && (
@@ -1253,9 +1268,11 @@ function ExistingProjectStudio({ id }: { id: string }) {
                     {isReady ? "Stable" : isBuilding ? "Building…" : "Build failed"}
                   </span>
                 </div>
-                <h2 className="text-4xl font-semibold tracking-tight text-white mb-2">Designer workspace</h2>
+                <h2 className="text-4xl font-semibold tracking-tight text-white mb-2">
+                  {cleanTitle(project.title, project.genre)}
+                </h2>
                 <p className="text-base leading-7" style={{ color: "#94a3b8" }}>
-                  {project.title ? `${project.title} — ` : ""}{project.description}
+                  {cleanDesc(project.description)}
                 </p>
               </div>
               <div className="flex flex-wrap gap-3">
