@@ -2,13 +2,16 @@
 
 /* ── Forge design tokens ──────────────────────────────────────────────────── */
 :root {
-  /* Page & surfaces — three distinct dark levels for material depth */
-  --forge-bg:           #09090b;   /* deepest level — page chrome              */
-  --forge-surface:      #111114;   /* card / panel surface                     */
-  --forge-surface-2:    #1c1c20;   /* elevated surface (dropdowns, hovers)     */
-  --forge-border:       rgba(255,255,255,0.07);   /* subtle panel edge         */
-  --forge-border-mid:   rgba(255,255,255,0.12);   /* hover / focus border      */
-  --forge-border-strong:rgba(255,255,255,0.20);   /* selected / active border  */
+  /* Page & surfaces — five distinct levels matching the reference design */
+  --forge-bg:           #0f1115;   /* page background                          */
+  --forge-surface:      #17191d;   /* card surfaces — lightest chrome          */
+  --forge-surface-2:    #14171c;   /* main workspace area                      */
+  --forge-surface-3:    #121419;   /* sidebar / inspector panels               */
+  --forge-surface-4:    #0c0e12;   /* tool rail — darkest chrome               */
+  --forge-inner:        #101216;   /* inner elements within cards              */
+  --forge-border:       rgba(255,255,255,0.06);   /* primary edge              */
+  --forge-border-mid:   rgba(255,255,255,0.08);   /* hover / focus             */
+  --forge-border-strong:rgba(255,255,255,0.12);   /* selected / active         */
 
   /* Text */
   --forge-text-1: #f2f2f4;   /* primary — headings, values                    */

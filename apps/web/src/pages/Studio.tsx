@@ -8,7 +8,7 @@ import { CollabPresence }       from "../components/studio/CollabPresence";
 import { VersionDiff }          from "../components/version/VersionDiff";
 import { RetirementFlow }       from "../components/retirement/RetirementFlow";
 import { Link, useParams } from "react-router-dom";
-import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download, Share2, Play } from "lucide-react";
+import { Wand2, ChevronRight, CheckCircle2, Circle, Loader2, AlertCircle, PartyPopper, Gamepad2, Zap, Grid3x3, TrendingUp, MousePointerClick, RefreshCw, Upload, X as XIcon, Monitor, Smartphone, Eye, EyeOff, ImageIcon, Music, Volume2, Download, Share2, Play, Settings, Sparkles } from "lucide-react";
 import { AppShell } from "../components/layout/AppShell";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -1064,6 +1064,15 @@ function ExistingProjectStudio({ id }: { id: string }) {
   const g = (project.genre ?? "").toLowerCase();
   const hasLevels = ["platformer", "top-down", "topdown", "sokoban", "puzzle", "arcade"].some(k => g.includes(k));
 
+  // Icon-only tool rail — maps to key tab groups
+  const TOOL_ITEMS: { tab: typeof rightTab; Icon: React.ElementType }[] = [
+    { tab: "assets",    Icon: ImageIcon  },
+    { tab: "pacing",    Icon: Zap        },
+    { tab: "splash",    Icon: Monitor    },
+    { tab: "store",     Icon: Smartphone },
+    { tab: "support",   Icon: Settings   },
+  ];
+
   const NAV_ITEMS: { tab: typeof rightTab; icon: string; label: string }[] = [
     { tab: "assets",       icon: "🎨", label: "Art"          },
     ...(hasLevels ? [{ tab: "levels" as typeof rightTab, icon: "🗺", label: "Levels" }] : []),
@@ -1083,13 +1092,357 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
   return (
     <AppShell>
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="flex-1 min-h-0 grid overflow-hidden" style={{ gridTemplateColumns: "84px 280px 1fr 330px" }}>
 
-        {/* ── Left sidebar ─────────────────────────────────────────── */}
-        <aside className="w-52 flex-shrink-0 flex flex-col overflow-y-auto"
-          style={{ background: "var(--forge-surface)", borderRight: "1px solid var(--forge-border)" }}>
+        {/* ── Col 1: Tool rail ────────────────────────────────────── */}
+        <aside className="flex flex-col items-center justify-between p-4 overflow-hidden"
+          style={{ background: "#0c0e12", borderRight: "1px solid rgba(255,255,255,0.06)" }}>
+          <div className="flex flex-col items-center gap-4">
+            <div className="flex items-center justify-center w-12 h-12 rounded-2xl"
+              style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)" }}>
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <div className="flex flex-col gap-2 pt-2">
+              {TOOL_ITEMS.map(({ tab, Icon }) => {
+                const active = rightTab === tab;
+                return (
+                  <button key={tab} onClick={() => setRightTab(tab)}
+                    className="flex items-center justify-center w-11 h-11 rounded-2xl transition-all"
+                    style={active
+                      ? { border: "1px solid rgba(59,130,246,0.4)", background: "rgba(59,130,246,0.14)", color: "white" }
+                      : { border: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>
+                    <Icon className="w-4 h-4" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <button className="flex items-center justify-center w-11 h-11 rounded-2xl"
+            style={{ border: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.03)", color: "#64748b" }}>
+            <Monitor className="w-4 h-4" />
+          </button>
+        </aside>
+
+        {/* ── Col 2: Project panel ─────────────────────────────────── */}
+        <aside className="flex flex-col overflow-y-auto p-5"
+          style={{ background: "#121419", borderRight: "1px solid rgba(255,255,255,0.06)" }}>
+
+          {/* Forge brand block */}
+          <div className="flex items-center gap-3 mb-7">
+            <div className="flex items-center justify-center w-11 h-11 rounded-2xl text-white flex-shrink-0"
+              style={{ background: "linear-gradient(135deg,rgba(59,130,246,0.9),rgba(20,184,166,0.9))", boxShadow: "0 4px 20px rgba(59,130,246,0.18)" }}>
+              <Wand2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold tracking-tight text-white">Forge Studio</div>
+              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: "#64748b" }}>Creative workspace</div>
+            </div>
+          </div>
 
           {/* Project info */}
+          <div className="mb-7">
+            <div className="text-[11px] uppercase tracking-[0.22em] mb-2" style={{ color: "#64748b" }}>Project</div>
+            {editingTitle ? (
+              <input autoFocus value={titleDraft} onChange={e => setTitleDraft(e.target.value)}
+                onBlur={async () => { setEditingTitle(false); if (titleDraft.trim() && titleDraft !== project.title) await api.updateProject(project.id, { title: titleDraft.trim() }); }}
+                onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditingTitle(false); }}
+                className="mt-1 w-full bg-transparent border-b text-2xl font-semibold tracking-tight text-white outline-none pb-0.5"
+                style={{ borderColor: "#3b82f6" }} />
+            ) : (
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => { setTitleDraft(project.title || ""); setEditingTitle(true); }}>
+                {project.title || project.description.slice(0, 30)}
+              </h1>
+            )}
+            {editingDesc ? (
+              <textarea autoFocus rows={3} value={descDraft} onChange={e => setDescDraft(e.target.value)}
+                onBlur={async () => { setEditingDesc(false); if (descDraft.trim() && descDraft !== project.description) await api.updateProject(project.id, { description: descDraft.trim() }); }}
+                onKeyDown={e => { if (e.key === "Escape") setEditingDesc(false); }}
+                className="mt-1 w-full bg-transparent border rounded px-1.5 py-1 text-sm outline-none resize-none leading-6"
+                style={{ border: "1px solid rgba(255,255,255,0.08)", color: "#94a3b8" }} />
+            ) : (
+              <p className="mt-1 text-sm leading-6 cursor-pointer hover:opacity-80 transition-opacity"
+                style={{ color: "#94a3b8" }} onClick={() => { setDescDraft(project.description); setEditingDesc(true); }}>
+                {project.description}
+              </p>
+            )}
+            {project.genre && (
+              <span className="mt-2 inline-block text-[11px] px-2.5 py-0.5 rounded-full font-semibold capitalize"
+                style={{ border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.12)", color: "#93c5fd" }}>
+                {project.genre}
+              </span>
+            )}
+          </div>
+
+          {/* Nav */}
+          <nav className="flex flex-col gap-1.5 mb-7">
+            {NAV_ITEMS.map(({ tab, icon, label }) => {
+              const active = rightTab === tab;
+              return (
+                <button key={tab} onClick={() => setRightTab(tab)}
+                  className="flex items-center gap-3 w-full rounded-2xl border px-3 py-2.5 text-sm font-medium text-left transition-all"
+                  style={active
+                    ? { border: "1px solid rgba(59,130,246,0.3)", background: "rgba(59,130,246,0.12)", color: "white" }
+                    : { border: "1px solid transparent", color: "#94a3b8" }}>
+                  <span className="text-base leading-none w-4 text-center">{icon}</span>
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Build readiness card */}
+          <div className="rounded-[26px] p-4 mb-4" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+            <div className="text-sm font-semibold text-white mb-0.5">Build readiness</div>
+            <div className="text-xs mb-4" style={{ color: "#64748b" }}>Professional, compact, and easy to scan.</div>
+            <div className="mb-3">
+              <div className="flex justify-between text-[11px] mb-1" style={{ color: "#64748b" }}>
+                <span>{isReady ? "All done" : STAGE_NAMES[currentStage - 1] ?? "Starting…"}</span>
+                <span>{isReady ? 100 : progress}%</span>
+              </div>
+              <div className="h-1 rounded-full" style={{ background: "rgba(255,255,255,0.08)" }}>
+                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${isReady ? 100 : progress}%`, background: "#3b82f6" }} />
+              </div>
+            </div>
+            {[
+              { label: "Art direction",  value: "Approved" },
+              { label: "Asset pass",     value: `${Math.max(0, currentStage - 1) * 4} linked` },
+              { label: "Preview status", value: isReady ? "Stable" : isBuilding ? "Building…" : isFailed ? "Failed" : "Pending" },
+              { label: "Publish target", value: ((project as any).targetPlatforms?.[0] ?? "Private") as string },
+            ].map(({ label, value }) => (
+              <div key={label} className="flex items-center justify-between rounded-2xl px-3 py-2.5 mt-2"
+                style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#111318" }}>
+                <span className="text-sm" style={{ color: "#94a3b8" }}>{label}</span>
+                <span className="text-sm font-medium text-white">{value}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Accent use card */}
+          <div className="rounded-[26px] p-4" style={{ border: "1px solid rgba(20,184,166,0.2)", background: "rgba(20,184,166,0.1)" }}>
+            <div className="text-[11px] uppercase tracking-[0.22em] mb-2" style={{ color: "#99f6e4" }}>Accent use</div>
+            <div className="text-lg font-semibold tracking-tight text-white mb-2">Blue for action.<br />Teal for polish.</div>
+            <p className="text-sm leading-6" style={{ color: "#cbd5e1" }}>The color system stays restrained so the interface reads as premium and professional, not playful or loud.</p>
+          </div>
+        </aside>
+
+        {/* ── Col 3: Main workspace ────────────────────────────────── */}
+        <main className="overflow-y-auto p-6" style={{ background: "#14171c" }}>
+          <div className="max-w-[1180px] mx-auto">
+
+            {/* Workspace header */}
+            <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-3xl">
+                <div className="flex flex-wrap items-center gap-2 mb-4">
+                  {project.genre && (
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full capitalize"
+                      style={{ border: "1px solid rgba(59,130,246,0.2)", background: "rgba(59,130,246,0.12)", color: "#93c5fd" }}>
+                      {project.genre}
+                    </span>
+                  )}
+                  {((project as any).targetPlatforms ?? ["web"]).map((p: string) => (
+                    <span key={p} className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full capitalize"
+                      style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#cbd5e1" }}>{p}</span>
+                  ))}
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full"
+                    style={{
+                      border:      isReady ? "1px solid rgba(20,184,166,0.3)"  : isBuilding ? "1px solid rgba(59,130,246,0.3)"  : "1px solid rgba(239,68,68,0.3)",
+                      background:  isReady ? "rgba(20,184,166,0.12)"           : isBuilding ? "rgba(59,130,246,0.12)"           : "rgba(239,68,68,0.12)",
+                      color:       isReady ? "#99f6e4"                         : isBuilding ? "#93c5fd"                         : "#f87171",
+                    }}>
+                    {isReady ? "Stable" : isBuilding ? "Building…" : "Build failed"}
+                  </span>
+                </div>
+                <h2 className="text-4xl font-semibold tracking-tight text-white mb-2">Designer workspace</h2>
+                <p className="text-base leading-7" style={{ color: "#94a3b8" }}>
+                  {project.title ? `${project.title} — ` : ""}{project.description}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <button onClick={() => navigator.clipboard.writeText(api.playUrl(project.id))}
+                  className="flex items-center gap-2 px-4 py-2 rounded-2xl text-sm font-medium transition-all hover:bg-white/[0.04]"
+                  style={{ border: "1px solid rgba(255,255,255,0.10)", color: "#e2e8f0" }}>
+                  <Share2 className="w-4 h-4" /> Share preview
+                </button>
+                <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer"
+                  className="flex items-center gap-2 px-4 py-2 rounded-2xl text-sm font-semibold text-white transition-colors"
+                  style={{ background: isReady ? "#3b82f6" : "rgba(255,255,255,0.05)", opacity: isReady ? 1 : 0.5, pointerEvents: isReady ? "auto" : "none" }}>
+                  <Play className="w-4 h-4" /> Launch preview
+                </a>
+              </div>
+            </div>
+
+            {/* Metric cards */}
+            <div className="grid gap-4 grid-cols-3 mb-6">
+              {[
+                { label: "Stages complete", value: isReady ? "7 / 7" : `${Math.max(0, currentStage - 1)} / 7`, note: isReady ? "All pipeline stages done" : `Running: ${STAGE_NAMES[currentStage - 1] ?? "Starting…"}`,           dot: isReady ? "#4ade80" : "#3b82f6" },
+                { label: "Build progress",  value: (isReady ? "100" : progress) + "%",                          note: isReady ? "Strong visual system with room to refine" : isBuilding ? "Compiling assets…" : "Awaiting build",  dot: isReady ? "#14b8a6" : isBuilding ? "#3b82f6" : "#64748b" },
+                { label: "Release state",   value: isReady ? "Stable" : isFailed ? "Failed" : "Pending",        note: isReady ? "Ready for internal review and handoff"    : isFailed ? "Fix required before publish" : "Complete build to continue", dot: isReady ? "#94a3b8" : isFailed ? "#f87171" : "#64748b" },
+              ].map(({ label, value, note, dot }) => (
+                <div key={label} className="rounded-[26px] p-5" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="text-[11px] uppercase tracking-[0.22em]" style={{ color: "#64748b" }}>{label}</div>
+                      <div className="mt-3 text-3xl font-semibold tracking-tight text-white">{value}</div>
+                      <div className="mt-1 text-sm" style={{ color: "#94a3b8" }}>{note}</div>
+                    </div>
+                    <div className="w-3 h-3 rounded-full flex-shrink-0 mt-1" style={{ background: dot }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {isFailed && (
+              <div className="rounded-2xl px-4 py-3 mb-5 text-sm flex items-center gap-2"
+                style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171" }}>
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                Build failed{currentStage > 0 ? ` at stage ${currentStage} (${STAGE_NAMES[currentStage - 1] ?? "Unknown"})` : ""} — use Retry Build in the inspector.
+              </div>
+            )}
+
+            {/* Preview canvas + Creative notes */}
+            {isReady && (
+              <div className="grid gap-6 xl:grid-cols-[1.35fr_0.65fr] mb-6">
+                <div className="rounded-[30px] overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+                  <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                    <div>
+                      <div className="text-xl font-semibold text-white">Preview canvas</div>
+                      <div className="text-sm mt-0.5" style={{ color: "#64748b" }}>Large, central, and visually quiet so the work stands out.</div>
+                    </div>
+                  </div>
+                  <div className="p-5">
+                    <div className="overflow-hidden rounded-[24px]" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#0f1115" }}>
+                      <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+                        <div className="flex items-center gap-2">
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(239,68,68,0.8)" }} />
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(245,158,11,0.8)" }} />
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ background: "rgba(16,185,129,0.8)" }} />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs px-2.5 py-0.5 rounded-full" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>480 × 800</span>
+                          <span className="text-xs px-2.5 py-0.5 rounded-full" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}>Live preview</span>
+                        </div>
+                      </div>
+                      <GamePreview projectId={project.id} />
+                    </div>
+                  </div>
+                </div>
+                <div className="rounded-[30px] p-5" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+                  <div className="text-xl font-semibold text-white mb-1">Creative notes</div>
+                  <div className="text-sm mb-4" style={{ color: "#64748b" }}>A professional look with design-led details.</div>
+                  <div className="flex flex-col gap-3">
+                    {[
+                      { title: "Material hierarchy",    body: "Use three dark surface levels so the interface feels layered and polished without relying on too much decoration." },
+                      { title: "Controlled accents",    body: "Blue drives primary actions and focus. Teal highlights polish, premium touches, and secondary emphasis." },
+                      { title: "Creative-tool posture", body: "The interface should feel like software for designers, not a general admin dashboard or a casual game site." },
+                    ].map(({ title, body }) => (
+                      <div key={title} className="rounded-[22px] p-4" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#14171c" }}>
+                        <div className="text-sm font-medium text-white mb-2">{title}</div>
+                        <p className="text-sm leading-6" style={{ color: "#94a3b8" }}>{body}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Active panel */}
+            <div className="rounded-[30px] overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+              <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "rgba(255,255,255,0.06)", background: "#1c1f25" }}>
+                <div>
+                  <div className="text-xl font-semibold text-white">{NAV_ITEMS.find(n => n.tab === rightTab)?.icon} {NAV_ITEMS.find(n => n.tab === rightTab)?.label}</div>
+                  <div className="text-sm mt-0.5" style={{ color: "#64748b" }}>
+                    {rightTab === "assets" ? "Organized like a creative app, not a long upload form." : rightTab === "pacing" ? "Control difficulty curves and session length." : rightTab === "splash" ? "Design your brand splash screen and onboarding." : rightTab === "scoring" ? "Configure point systems and combo multipliers." : rightTab === "store" ? "App-store screenshots and metadata." : rightTab === "platforms" ? "Target platforms and size budgets." : "Configure this section of your project."}
+                  </div>
+                </div>
+                {isBuilding && <div className="flex items-center gap-1.5 text-sm" style={{ color: "#3b82f6" }}><Loader2 className="w-4 h-4 animate-spin" /> Building…</div>}
+              </div>
+              <div className="p-5">
+                {rightTab === "assets"       && <AssetsManager projectId={project.id} genre={project.genre} />}
+                {rightTab === "levels"       && <LevelsPanel projectId={project.id} />}
+                {rightTab === "pacing"       && <PacingDesigner projectId={project.id} />}
+                {rightTab === "platforms"    && <div className="space-y-4"><PlatformPreparation platforms={(project as any).targetPlatforms ?? ["web"]} projectId={project.id} /><SizeBudgetCard projectId={project.id} /></div>}
+                {rightTab === "splash"       && <SplashEditor projectId={project.id} gameTitle={project.title} />}
+                {rightTab === "scoring"      && <ScoringDesigner projectId={project.id} />}
+                {rightTab === "store"        && <StoreAssets projectId={project.id} />}
+                {rightTab === "leaderboard"  && <LeaderboardPanel projectId={project.id} />}
+                {rightTab === "health"       && <ErrorRateWidget projectId={project.id} />}
+                {rightTab === "experiments"  && <ExperimentResults projectId={project.id} />}
+                {rightTab === "liveops"      && <EventCalendar projectId={project.id} />}
+                {rightTab === "achievements" && <AchievementsConfig projectId={project.id} />}
+                {rightTab === "support"      && <SupportInbox projectId={project.id} />}
+                {rightTab === "retire"       && <RetirementFlow projectId={project.id} status={project.status} onUpdate={() => window.location.reload()} />}
+                {diffVersions && <VersionDiff projectId={project.id} fromVersion={diffVersions.from} toVersion={diffVersions.to} onClose={() => setDiffVersions(null)} />}
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* ── Col 4: Inspector ─────────────────────────────────────── */}
+        <aside className="overflow-y-auto p-5" style={{ background: "#121419", borderLeft: "1px solid rgba(255,255,255,0.06)" }}>
+          <div className="text-[11px] uppercase tracking-[0.22em] mb-1" style={{ color: "#64748b" }}>Inspector</div>
+          <h3 className="text-xl font-semibold tracking-tight text-white mb-1">Properties</h3>
+          <p className="text-sm leading-6 mb-6" style={{ color: "#94a3b8" }}>A right-side panel for contextual controls keeps the main workspace clean and focused.</p>
+
+          {/* Pipeline */}
+          <div className="rounded-[24px] p-4 mb-4" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+            <div className="text-sm font-medium text-white mb-3">Pipeline</div>
+            <div className="flex flex-col gap-2">
+              {STAGE_NAMES.map((name, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <StageIcon stageIdx={i} current={isReady ? 8 : currentStage} />
+                  <span className="text-[11px]" style={{ color: (isReady || i + 1 < currentStage) ? "#4ade80" : i + 1 === currentStage ? "#3b82f6" : "#64748b", fontWeight: i + 1 === currentStage && !isReady ? 600 : 400 }}>{name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="rounded-[24px] p-4 mb-4" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+            <div className="text-sm font-medium text-white mb-3">Actions</div>
+            <div className="flex flex-col gap-2">
+              {isReady && <a href={api.playUrl(project.id)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-2xl text-sm font-semibold text-white" style={{ background: "#3b82f6" }}><Gamepad2 className="w-4 h-4" /> Play Game</a>}
+              {isReady && hasLevels && <Link to={`/studio/${project.id}/levels`} className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-2xl text-sm" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.03)", color: "#94a3b8" }}><Wand2 className="w-3.5 h-3.5" /> Level Editor</Link>}
+              <button onClick={handleRebuild} disabled={rebuilding || isBuilding} className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-2xl text-sm transition-colors disabled:opacity-50"
+                style={{ background: (isFailed && !isReady) ? "#3b82f6" : "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)", color: (isFailed && !isReady) ? "white" : "#94a3b8" }}>
+                {rebuilding ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                {isBuilding ? "Building…" : isFailed ? "Retry Build" : "Rebuild"}
+              </button>
+            </div>
+          </div>
+
+          {/* Style tokens */}
+          <div className="rounded-[24px] p-4 mb-4" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#17191d" }}>
+            <div className="text-sm font-medium text-white mb-3">Style tokens</div>
+            {[
+              { label: "Primary accent",  value: "Blue",     color: "#93c5fd" },
+              { label: "Secondary accent",value: "Teal",     color: "#99f6e4" },
+              { label: "Surface mode",    value: "Graphite", color: "white"   },
+            ].map(({ label, value, color }, i) => (
+              <div key={label} className="flex items-center justify-between rounded-2xl px-3 py-2.5" style={{ border: "1px solid rgba(255,255,255,0.08)", background: "#101216", marginTop: i > 0 ? 8 : 0 }}>
+                <span className="text-sm" style={{ color: "#94a3b8" }}>{label}</span>
+                <span className="text-sm font-medium" style={{ color }}>{value}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Professional direction */}
+          <div className="rounded-[24px] p-4 mb-4" style={{ border: "1px solid rgba(59,130,246,0.2)", background: "rgba(59,130,246,0.10)" }}>
+            <div className="text-sm font-medium text-white mb-2">Professional direction</div>
+            <p className="text-sm leading-6" style={{ color: "#cbd5e1" }}>Keep the layout disciplined, let typography and spacing do most of the work, and reserve stronger color for key focus points.</p>
+          </div>
+
+          <SlugEditor projectId={project.id} currentSlug={(project as any).slug} />
+          <PublishContentButton projectId={project.id} />
+        </aside>
+
+      </div>
+    </AppShell>
+  );
+
+
+
+        {/* ── Col 2 project panel old content starts here ── */}
           <div className="px-4 pt-5 pb-4" style={{ borderBottom: "1px solid var(--forge-border)" }}>
             <p className="text-[10px] font-semibold uppercase tracking-widest mb-2"
               style={{ color: "var(--forge-text-3)" }}>Project</p>
@@ -1402,11 +1755,6 @@ function ExistingProjectStudio({ id }: { id: string }) {
 
           <SlugEditor projectId={project.id} currentSlug={(project as any).slug} />
           <PublishContentButton projectId={project.id} />
-        </aside>
-
-      </div>
-    </AppShell>
-  );
 }
 
 // ── Levels Panel ─────────────────────────────────────────────────────────────
